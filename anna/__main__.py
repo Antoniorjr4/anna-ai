@@ -319,8 +319,13 @@ def cmd_relay_setup(_: argparse.Namespace) -> int:
         print("Node.js não encontrado (precisa do npx).")
         return 1
 
+    run_env = dict(os.environ)
+    avast = settings.root / "data" / "avast-root.pem"  # antivírus que inspeciona HTTPS: o Node precisa confiar na raiz dele
+    if avast.exists():
+        run_env["NODE_EXTRA_CA_CERTS"] = str(avast)
+
     def wr(*args: str, stdin: str | None = None, capture: bool = True) -> subprocess.CompletedProcess:
-        return subprocess.run([npx, "--yes", "wrangler@3", *args], cwd=relay_dir, input=stdin, text=True,
+        return subprocess.run([npx, "--yes", "wrangler@3", *args], cwd=relay_dir, input=stdin, text=True, env=run_env,
                               capture_output=capture, encoding="utf-8", errors="replace")
 
     env = dotenv_values(settings.root / ".env")

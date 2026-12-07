@@ -13,4 +13,4 @@ crons = ["*/10 * * * *", "30 8 * * *"]
 # preenchido por `python -m anna relay-setup`
 [[kv_namespaces]]
 binding = "UPDATES"
-id = "PREENCHIDO_PELO_SETUP"
+id = "43ef2998aedb4ad6962e9b68e12591fa"
