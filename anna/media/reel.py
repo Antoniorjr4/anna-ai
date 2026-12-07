@@ -20,7 +20,7 @@ from .captions import build_ass
 from .carousel import PILLAR_TAGS
 from .fonts import caption_fonts_dir
 from .render import base_context, browser_page, env, lambda_svg, render_html
-from .tts import Word, synthesize
+from .tts import Word, probe_duration, synthesize
 
 log = logging.getLogger(__name__)
 FPS = 30
@@ -345,6 +345,9 @@ def render_reel(piece: dict, out_dir: Path) -> dict:
         raw = restore_punct(seg.words, p.text)
         p.duration, p.words = audio.tighten(seg.audio, raw, work / "voz" / f"{p.key}_tight.wav")
         p.audio = work / "voz" / f"{p.key}_tight.wav"
+        real = probe_duration(p.audio)
+        if abs(real - p.duration) > 0.03:  # legenda e fala precisam usar a mesma linha do tempo
+            raise RuntimeError(f"{p.key}: áudio cortado tem {real:.3f} s, legendas esperam {p.duration:.3f} s")
         starts.append(t)
         words += [Word(w.text, w.start + t, w.end + t) for w in p.words]
         t += p.duration + audio.GAP

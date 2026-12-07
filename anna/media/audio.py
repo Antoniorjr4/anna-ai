@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import wave
 from pathlib import Path
 
 from ..config import find_tool
@@ -12,6 +13,7 @@ TARGET_I, TARGET_TP, TARGET_LRA = -16.0, -1.5, 11.0
 GAP = 0.06                 # emenda entre trechos de narração (ritmo corrido)
 MAX_PAUSE = 0.14           # pausas internas acima disso são encurtadas
 KEEP_AFTER, KEEP_BEFORE = 0.07, 0.04   # margens preservadas em volta das palavras (evita cortar fonemas)
+SR = 48000
 
 # Trilha própria a 112 BPM: Am – F – C – G (2 compassos por acorde). Camadas: pad, baixo, arpejo, bumbo e chimbal.
 BPM = 112
@@ -76,21 +78,35 @@ def tighten(src: Path, words: list, dest: Path) -> tuple[float, list]:
             keep.append((a, w.end + KEEP_AFTER))
             a = nxt.start - KEEP_BEFORE
     keep.append((a, words[-1].end + 0.12))
+    # O corte é feito aqui, por amostra (módulo wave), e não com o filtro aselect do FFmpeg: no FFmpeg 8 (GitHub
+    # Actions) o aselect não cortava nada, e as legendas, calculadas sem as pausas, adiantavam a cada frase.
+    raw = dest.with_name(dest.stem + "_raw.wav")
+    _check(_ff("-i", str(src), "-ac", "1", "-ar", str(SR), "-c:a", "pcm_s16le", str(raw)), "tighten-decode")
+    with wave.open(str(raw), "rb") as r:
+        width, pcm = r.getsampwidth(), r.readframes(r.getnframes())
+    total = len(pcm) // width
+    chunks, bounds, acc_n = [], [], 0
+    for ka, kb in keep:
+        s0, s1 = max(0, round(ka * SR)), min(total, round(kb * SR))
+        if s1 <= s0:
+            continue
+        bounds.append((ka, (acc_n - s0) / SR))
+        chunks.append(pcm[s0 * width:s1 * width])
+        acc_n += s1 - s0
+    with wave.open(str(dest), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(width)
+        w.setframerate(SR)
+        w.writeframes(b"".join(chunks))
+    raw.unlink(missing_ok=True)
     # novos tempos: desloca cada palavra pelo silêncio removido antes dela
     shifted, k = [], 0
-    bounds = []
-    acc = 0.0
-    for ka, kb in keep:
-        bounds.append((ka, kb, acc - ka))
-        acc += kb - ka
-    for w in words:
-        while k + 1 < len(bounds) and w.start >= bounds[k + 1][0]:
+    for wd in words:
+        while k + 1 < len(bounds) and wd.start >= bounds[k + 1][0]:
             k += 1
-        d = bounds[k][2]
-        shifted.append(type(w)(w.text, w.start + d, w.end + d))
-    expr = "+".join(f"between(t,{ka:.3f},{kb:.3f})" for ka, kb in keep)
-    _check(_ff("-i", str(src), "-af", f"aselect='{expr}',asetpts=N/SR/TB,aresample=48000", str(dest)), "tighten")
-    return acc, shifted
+        d = bounds[k][1]
+        shifted.append(type(wd)(wd.text, wd.start + d, wd.end + d))
+    return acc_n / SR, shifted
 
 
 def concat_voice(segments: list[Path], durations: list[float], tail: float, dest: Path) -> Path:

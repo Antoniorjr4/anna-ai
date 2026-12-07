@@ -14,8 +14,10 @@ import edge_tts
 
 from ..config import find_tool
 
-VOICE = os.getenv("TTS_VOICE", "pt-BR-ThalitaMultilingualNeural")
-VOICE_FALLBACK = os.getenv("TTS_VOICE_FALLBACK", "pt-BR-FranciscaNeural")
+# Francisca: só português. A Thalita (multilíngue) lia em inglês frases que começam com nome estrangeiro.
+VOICE = os.getenv("TTS_VOICE", "pt-BR-FranciscaNeural")
+# reserva = nova tentativa na mesma voz (trocar de voz no meio do reel soa como outra pessoa)
+VOICE_FALLBACK = os.getenv("TTS_VOICE_FALLBACK", VOICE)
 RATE = os.getenv("TTS_RATE", "+15%")
 ENGINE = os.getenv("TTS_ENGINE", "edge")
 PIPER_MODEL = os.getenv("PIPER_MODEL", "")  # caminho do .onnx pt_BR (ex.: pt_BR-faber-medium.onnx)
