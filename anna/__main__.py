@@ -200,6 +200,7 @@ def cmd_ig_check(_: argparse.Namespace) -> int:
             out["cota_24h"] = "{}/{}".format(*ig.publishing_quota())
         except Exception as exc:
             out["erro_instagram"] = str(exc)
+            out["diagnostico_token"] = _token_shape(ig.token)
     if out["r2_configurado"]:
         try:
             out["r2_uso_mb"] = round(R2().used_bytes() / 1e6, 1)
@@ -207,6 +208,19 @@ def cmd_ig_check(_: argparse.Namespace) -> int:
             out["erro_r2"] = str(exc)
     _print(out)
     return 0 if "erro_instagram" not in out and "erro_r2" not in out else 1
+
+
+def _token_shape(token: str) -> dict:
+    """Descreve o formato do token sem revelar o valor (só tipo, tamanho e caracteres fora do padrão)."""
+    token = token or ""
+    if token.startswith("IGAA") or token.startswith("IGQ"):
+        kind = "Instagram (correto para esta API)"
+    elif token.startswith("EAA"):
+        kind = "Facebook/Página: ERRADO, gere o token na tela 'API com login do Instagram'"
+    else:
+        kind = "desconhecido: não parece um token da Meta (copiou o App Secret ou outro campo?)"
+    odd = sorted({"espaço" if c.isspace() else repr(c) for c in token if not (c.isalnum() or c in "-_")})
+    return {"tipo": kind, "tamanho": len(token), "caracteres_estranhos": odd or "nenhum"}
 
 
 def cmd_state(a: argparse.Namespace) -> int:
