@@ -1,0 +1,13 @@
+/* Design System ΛNNA.ai — espelha brand/tokens.json */
+:root{
+  --obsidian:#0E0E10; --graphite:#17171A; --surface:#202024; --line:#2C2C31;
+  --muted:#8A8A93; --paper:#ECEBE7; --signal:#FF5A00; --cobalt:#3B5BCC; --cobalt-light:#6F8BFF;
+  --display:'Sora',sans-serif; --text:'Inter',sans-serif; --mono:'JetBrains Mono',monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{background:var(--obsidian);color:var(--paper);-webkit-font-smoothing:antialiased;text-rendering:geometricPrecision}
+.hl{color:var(--signal)}
+.lam{display:block}
+.grain{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(1200px 900px at 85% -10%, rgba(59,91,204,.10), transparent 60%),
+             radial-gradient(900px 700px at -10% 110%, rgba(255,90,0,.06), transparent 60%);}

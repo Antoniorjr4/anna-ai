@@ -1,0 +1,69 @@
+# Fontes do Radar. tier: 1 = primária oficial · 2 = veículo com apuração própria · 3 = agregador/rumor/comunidade
+# pillar: dica de pilar (o classificador por palavras-chave decide o final). max_items limita feeds muito volumosos.
+# kind: rss (RSS/Atom) | hn (Hacker News via API Algolia)
+
+sources:
+  # ---------- IA ----------
+  - {key: openai_news,      kind: rss, tier: 1, pillar: ia,        url: "https://openai.com/news/rss.xml"}
+  - {key: google_ai_blog,   kind: rss, tier: 1, pillar: ia,        url: "https://blog.google/technology/ai/rss/"}
+  - {key: deepmind_blog,    kind: rss, tier: 1, pillar: ia,        url: "https://deepmind.google/blog/rss.xml"}
+  - {key: huggingface_blog, kind: rss, tier: 1, pillar: ia,        url: "https://huggingface.co/blog/feed.xml"}
+  - {key: nvidia_blog,      kind: rss, tier: 1, pillar: hardware,  url: "https://blogs.nvidia.com/feed/"}
+  - {key: nvidia_dev_blog,  kind: rss, tier: 1, pillar: games,     url: "https://developer.nvidia.com/blog/feed"}
+  - {key: arxiv_cs_cl,      kind: rss, tier: 1, pillar: ia,        url: "https://rss.arxiv.org/rss/cs.CL", max_items: 15}
+  - {key: techcrunch_ai,    kind: rss, tier: 2, pillar: ia,        url: "https://techcrunch.com/category/artificial-intelligence/feed/"}
+  - {key: verge_ai,         kind: rss, tier: 2, pillar: ia,        url: "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"}
+  - {key: ars_ai,           kind: rss, tier: 2, pillar: ia,        url: "https://arstechnica.com/ai/feed/"}
+  - {key: venturebeat_ai,   kind: rss, tier: 2, pillar: ia,        url: "https://venturebeat.com/category/ai/feed/"}
+  - {key: mit_tr,           kind: rss, tier: 2, pillar: ia,        url: "https://www.technologyreview.com/feed/"}
+  - {key: simonwillison,    kind: rss, tier: 2, pillar: ia,        url: "https://simonwillison.net/atom/everything/", max_items: 20}
+
+  # ---------- Hardware ----------
+  - {key: tomshardware,     kind: rss, tier: 2, pillar: hardware,  url: "https://www.tomshardware.com/feeds/all", max_items: 60}
+  - {key: techpowerup,      kind: rss, tier: 2, pillar: hardware,  url: "https://www.techpowerup.com/rss/news"}
+  - {key: servethehome,     kind: rss, tier: 2, pillar: hardware,  url: "https://www.servethehome.com/feed/"}
+  - {key: wccftech,         kind: rss, tier: 3, pillar: hardware,  url: "https://wccftech.com/feed/"}
+
+  # ---------- Games + IA ----------
+  - {key: pcgamer,          kind: rss, tier: 2, pillar: games,     url: "https://www.pcgamer.com/rss/"}
+  - {key: gamesindustry,    kind: rss, tier: 2, pillar: games,     url: "https://www.gamesindustry.biz/feed"}
+  - {key: eurogamer,        kind: rss, tier: 2, pillar: games,     url: "https://www.eurogamer.net/feed"}
+
+  # ---------- Cripto / Infra ----------
+  - {key: coindesk,         kind: rss, tier: 2, pillar: cripto,    url: "https://www.coindesk.com/arc/outboundfeeds/rss/"}
+  - {key: theblock,         kind: rss, tier: 2, pillar: cripto,    url: "https://www.theblock.co/rss.xml"}
+  - {key: decrypt,          kind: rss, tier: 2, pillar: cripto,    url: "https://decrypt.co/feed"}
+  - {key: cointelegraph,    kind: rss, tier: 3, pillar: cripto,    url: "https://cointelegraph.com/rss"}
+
+  # ---------- Fronteira ----------
+  - {key: ieee_spectrum,    kind: rss, tier: 2, pillar: fronteira, url: "https://spectrum.ieee.org/feeds/feed.rss"}
+  - {key: mit_news_ai,      kind: rss, tier: 1, pillar: fronteira, url: "https://news.mit.edu/rss/topic/artificial-intelligence2"}
+  - {key: sciencedaily_robotics, kind: rss, tier: 2, pillar: fronteira, url: "https://www.sciencedaily.com/rss/computers_math/robotics.xml"}
+
+  # ---------- Geral tech (EN + PT-BR) ----------
+  - {key: verge_all,        kind: rss, tier: 2, pillar: null,      url: "https://www.theverge.com/rss/index.xml"}
+  - {key: ars_all,          kind: rss, tier: 2, pillar: null,      url: "https://feeds.arstechnica.com/arstechnica/index"}
+  - {key: wired,            kind: rss, tier: 2, pillar: null,      url: "https://www.wired.com/feed/rss"}
+  - {key: engadget,         kind: rss, tier: 2, pillar: null,      url: "https://www.engadget.com/rss.xml"}
+  - {key: tecnoblog,        kind: rss, tier: 2, pillar: null,      url: "https://tecnoblog.net/feed/"}
+  - {key: canaltech,        kind: rss, tier: 2, pillar: null,      url: "https://canaltech.com.br/rss/"}
+  - {key: olhardigital,     kind: rss, tier: 2, pillar: null,      url: "https://olhardigital.com.br/feed/"}
+
+  # ---------- Ampliação (cobertura cruzada) ----------
+  - {key: the_decoder,      kind: rss, tier: 2, pillar: ia,        url: "https://the-decoder.com/feed/"}
+  - {key: theregister,      kind: rss, tier: 2, pillar: null,      url: "https://www.theregister.com/headlines.atom"}
+  - {key: techspot,         kind: rss, tier: 2, pillar: hardware,  url: "https://www.techspot.com/backend.xml"}
+  - {key: neowin,           kind: rss, tier: 2, pillar: null,      url: "https://www.neowin.net/news/rss/"}
+  - {key: zdnet,            kind: rss, tier: 2, pillar: null,      url: "https://www.zdnet.com/news/rss.xml"}
+  - {key: bleepingcomputer, kind: rss, tier: 2, pillar: cripto,    url: "https://www.bleepingcomputer.com/feed/"}
+  - {key: nineto5google,    kind: rss, tier: 2, pillar: null,      url: "https://9to5google.com/feed/"}
+  - {key: nineto5mac,       kind: rss, tier: 2, pillar: null,      url: "https://9to5mac.com/feed/"}
+  - {key: dsogaming,        kind: rss, tier: 2, pillar: games,     url: "https://www.dsogaming.com/feed/"}
+  - {key: gamesradar,       kind: rss, tier: 2, pillar: games,     url: "https://www.gamesradar.com/rss/"}
+  - {key: rockpapershotgun, kind: rss, tier: 2, pillar: games,     url: "https://www.rockpapershotgun.com/feed"}
+  - {key: tecmundo,         kind: rss, tier: 2, pillar: null,      url: "https://rss.tecmundo.com.br/feed"}
+  - {key: adrenaline,       kind: rss, tier: 2, pillar: hardware,  url: "https://www.adrenaline.com.br/feed/"}
+  - {key: marktechpost,     kind: rss, tier: 3, pillar: ia,        url: "https://www.marktechpost.com/feed/"}
+
+  # ---------- Agregadores (o domínio contado é o do link, não o do agregador) ----------
+  - {key: hackernews,       kind: hn,  tier: 3, pillar: null,      url: "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=60"}

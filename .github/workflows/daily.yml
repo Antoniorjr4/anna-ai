@@ -1,0 +1,73 @@
+# Lote diário: radar → fact-check (2 fontes) → roteiros (Claude Max) → render → revisão no Telegram.
+name: ANNA · Lote diário
+on:
+  schedule:
+    - cron: "30 8 * * *"        # 05:30 em Brasília (UTC−3)
+  workflow_dispatch:
+    inputs:
+      date:
+        description: "Data do lote (AAAA-MM-DD). Vazio = hoje"
+        required: false
+      skip_batch:
+        description: "Só renderizar/reenviar o lote já gerado"
+        type: boolean
+        default: false
+
+concurrency:
+  group: anna-state             # um job por vez mexe no banco
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write                # mantém os agendamentos ativos (keepalive)
+
+jobs:
+  daily:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      TZ: America/Sao_Paulo
+      PYTHONIOENCODING: utf-8
+      IG_HANDLE: ${{ vars.IG_HANDLE || 'anna.ai.tech' }}
+      ANNA_INLINE_WORKER: "1"
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+      R2_BUCKET: ${{ vars.R2_BUCKET || 'anna-media' }}
+      R2_STATE_BUCKET: ${{ vars.R2_STATE_BUCKET || 'anna-state' }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      WARMUP: ${{ vars.WARMUP || 'on' }}
+      ANNA_DRY_RUN: ${{ vars.ANNA_DRY_RUN || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Baixar estado
+        run: python -m anna state pull
+      - name: Lote do dia
+        run: |
+          args=""
+          [ -n "${{ inputs.date }}" ] && args="$args --date ${{ inputs.date }}"
+          [ "${{ inputs.skip_batch }}" = "true" ] && args="$args --skip-batch"
+          python -m anna daily $args
+      - name: Salvar estado
+        if: always()
+        run: python -m anna state push
+      - name: Logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-daily
+          path: data/logs/
+          retention-days: 7
+      - name: Manter agendamentos ativos (o GitHub desativa após 60 dias sem atividade)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for wf in daily.yml tick.yml; do gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" || true; done

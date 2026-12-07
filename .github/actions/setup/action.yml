@@ -1,0 +1,29 @@
+name: Preparar ΛNNA.ai
+description: Python, dependências, FFmpeg, Chromium (Playwright) e Claude Code CLI — tudo gratuito
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+        cache: pip
+    - uses: actions/setup-node@v4
+      with:
+        node-version: "20"
+    - name: Dependências Python
+      shell: bash
+      run: pip install -r requirements.txt
+    - name: FFmpeg
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+    - name: Cache do Chromium
+      uses: actions/cache@v4
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ hashFiles('requirements.txt') }}
+    - name: Chromium (Playwright)
+      shell: bash
+      run: python -m playwright install --with-deps chromium > /dev/null
+    - name: Claude Code CLI (usa a assinatura Max via CLAUDE_CODE_OAUTH_TOKEN; nunca API paga)
+      shell: bash
+      run: npm install -g @anthropic-ai/claude-code > /dev/null

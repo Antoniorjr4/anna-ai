@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<style>
+{{ font_css }}
+{{ base_css }}
+body{width:1080px;height:1920px;overflow:hidden}
+.r{position:relative;width:1080px;height:1920px;background:linear-gradient(180deg,#141418 0%,#0E0E10 58%);overflow:hidden;--dur:{{ dur|default(5) }}s}
+/* ---------- animações (todas pausadas e posicionadas quadro a quadro pelo renderizador) ---------- */
+@keyframes punch{from{opacity:.35;transform:scale(1.045)}to{opacity:1;transform:none}}
+@keyframes drift{from{transform:scale(1.0) translateY(0)}to{transform:scale(1.07) translateY(-30px)}}
+@keyframes rise{from{opacity:0;transform:translateY(34px)}to{opacity:1;transform:none}}
+@keyframes wordin{from{opacity:0;transform:translateY(22px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes grow{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes pan{from{transform:translateY(0)}to{transform:translateY(var(--pan))}}
+@keyframes prog{from{width:{{ prog0|default(0) }}%}to{width:{{ prog1|default(0) }}%}}
+@keyframes pop{0%{opacity:0;transform:scale(.55)}65%{opacity:1;transform:scale(1.08)}100%{opacity:1;transform:none}}
+@keyframes sweep{from{transform:translateX(-110%)}to{transform:translateX(110%)}}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.stage{position:absolute;inset:0;animation:punch .28s cubic-bezier(.2,.8,.2,1) both}
+.in{animation:rise .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
+.w{display:inline-block;animation:wordin .34s cubic-bezier(.2,.8,.2,1) both}
+/* ---------- fundo ---------- */
+.bgcap{position:absolute;left:-40px;top:-40px;width:1160px;height:2100px;object-fit:cover;object-position:top center;
+  opacity:.42;will-change:transform;animation:drift var(--dur) linear both}
+.bgshade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,14,16,.55) 0%,rgba(14,14,16,.80) 45%,rgba(14,14,16,.96) 75%)}
+.grid-bg{position:absolute;inset:-60px;background-image:linear-gradient(rgba(59,91,204,.14) 2px,transparent 2px),linear-gradient(90deg,rgba(59,91,204,.14) 2px,transparent 2px);
+  background-size:90px 90px;mask-image:radial-gradient(ellipse at 50% 40%,#000 20%,transparent 75%);animation:drift var(--dur) linear both}
+.bgimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:saturate(.7);animation:drift var(--dur) linear both}
+.bgscrim{position:absolute;inset:0;background:linear-gradient(180deg,rgba(14,14,16,.55),rgba(14,14,16,.88) 70%)}
+/* ---------- moldura fixa ---------- */
+.wm{position:absolute;left:60px;top:236px;opacity:.85}
+.tag{position:absolute;left:136px;top:246px;font:600 26px/1 var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase}
+.tag b{color:var(--signal);font-weight:600;animation:blink 1.2s steps(2) infinite}
+.progress{position:absolute;left:60px;right:60px;top:206px;height:6px;background:rgba(236,235,231,.10);border-radius:3px;overflow:hidden}
+.progress i{position:absolute;left:0;top:0;bottom:0;background:var(--signal);animation:prog var(--dur) linear both}
+.kicker{position:absolute;left:60px;top:312px;font:700 26px/1 var(--mono);letter-spacing:.14em;color:var(--signal);text-transform:uppercase}
+.kicker:before{content:'';display:inline-block;width:34px;height:4px;background:var(--signal);vertical-align:middle;margin-right:14px}
+.lt{position:absolute;left:60px;top:1418px;font:600 30px/1 var(--mono);color:var(--muted);letter-spacing:.04em}
+/* ---------- conteúdo ---------- */
+.hook{position:absolute;left:60px;width:880px;top:340px;font:800 112px/116px var(--display);letter-spacing:-.025em}
+.headline{position:absolute;left:60px;width:880px;top:362px;font:700 74px/82px var(--display);letter-spacing:-.02em}
+.zone{position:absolute;left:60px;width:880px;top:{{ zone_top }}px;height:{{ 1050 - zone_top }}px;display:flex;flex-direction:column;justify-content:center;gap:34px}
+.zone.full{top:400px;height:650px}
+.card{background:rgba(32,32,36,.92);border:2px solid var(--line);border-radius:12px;padding:36px 44px;position:relative;overflow:hidden}
+.card .k{font:600 24px/1 var(--mono);letter-spacing:.1em;color:var(--muted);text-transform:uppercase;margin-bottom:20px}
+.card:after{content:'';position:absolute;top:0;bottom:0;width:40%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.05),transparent);animation:sweep 1.1s ease-in-out .3s both}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:24px;padding:16px 0;border-bottom:2px solid var(--line);font:600 40px/48px var(--mono)}
+.row:last-child{border-bottom:0}
+.row .lb{color:var(--muted);font-size:30px;font-weight:400}
+.row .vl{color:var(--paper);text-align:right}
+.row.hi .vl{color:var(--signal);font-size:46px}
+.bars{display:flex;flex-direction:column;gap:30px}
+.bar .lbl{display:flex;justify-content:space-between;font:600 30px/1.2 var(--mono);margin-bottom:14px;gap:20px}
+.bar .lbl span:last-child{color:var(--paper);font-size:40px;white-space:nowrap}
+.bar .track{height:78px;background:rgba(32,32,36,.95);border-radius:4px;position:relative;overflow:hidden}
+.bar .fill{position:absolute;inset:0 auto 0 0;border-radius:4px;transform-origin:left;animation:grow .9s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
+.typo{font:800 108px/112px var(--display);letter-spacing:-.03em}
+.said{border-left:10px solid var(--signal);padding-left:40px}
+.quote{font:700 70px/82px var(--display);letter-spacing:-.015em}
+.cap-frame{border-radius:14px;overflow:hidden;border:2px solid var(--line);background:#fff;box-shadow:0 30px 80px rgba(0,0,0,.55);position:relative}
+.cap-bar{height:54px;background:#1c1c20;display:flex;align-items:center;gap:12px;padding:0 20px;font:600 24px var(--mono);color:var(--muted);position:relative;z-index:2}
+.cap-bar i{width:14px;height:14px;border-radius:50%;background:#3a3a40;display:inline-block}
+.cap-bar span{margin-left:14px;color:var(--paper)}
+.cap-view{height:{{ 1050 - zone_top - 140 }}px;overflow:hidden;position:relative}
+.cap-img{display:block;width:100%;--pan:-{{ cap_pan|default(0) }}px;animation:pan var(--dur) cubic-bezier(.45,0,.55,1) both;animation-delay:.6s}
+.cap-scrim{position:absolute;left:0;right:0;bottom:0;height:30%;background:linear-gradient(180deg,transparent,rgba(14,14,16,.75))}
+.chips{display:flex;flex-wrap:wrap;gap:18px}
+.chip{font:700 40px/1 var(--mono);color:var(--obsidian);background:var(--signal);padding:16px 24px;border-radius:8px;animation:pop .38s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
+.chip.alt{background:var(--paper)}
+.question{position:absolute;left:60px;width:880px;top:380px;font:800 92px/100px var(--display);letter-spacing:-.025em}
+.outro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:40px}
+.outro .name{font:800 76px var(--display);letter-spacing:-.01em}
+.outro polygon{animation:pop .32s cubic-bezier(.2,.8,.2,1) both;transform-box:fill-box;transform-origin:center}
+.outro polygon:nth-child(1){animation-delay:0s}.outro polygon:nth-child(2),.outro polygon:nth-child(3){animation-delay:.22s}
+.outro polygon:nth-child(4),.outro polygon:nth-child(5){animation-delay:.44s}
+.cover-title{position:absolute;left:90px;width:900px;top:400px;bottom:440px;display:flex;flex-direction:column;justify-content:flex-end;font:800 120px/124px var(--display);letter-spacing:-.03em}
+.cover-tag{font:600 30px/1 var(--mono);letter-spacing:.12em;color:var(--muted);margin-bottom:40px;text-transform:uppercase}
+</style></head>
+<body><div class="r">
+
+{% if mode == 'cover' %}
+  {% if bgcap %}<img class="bgcap" src="{{ bgcap }}" style="animation:none"><div class="bgshade"></div>{% else %}<div class="grain"></div>{% endif %}
+  <div class="cover-title">
+    <div class="cover-tag">{{ lam_mono40 }}</div>
+    <div class="cover-tag">{{ tag }}</div>
+    <div data-fit="760">{{ title|hl(highlight) }}</div>
+  </div>
+
+{% elif mode == 'outro' %}
+  <div class="grain"></div>
+  <div class="outro">{{ lam_outro }}<div class="name in" style="--d:.55s"><span style="font-family:'Inter';font-weight:600">Λ</span>NNA.ai</div></div>
+
+{% else %}
+  {% if kind == 'broll' and bg %}<img class="bgimg" src="{{ bg }}"><div class="bgscrim"></div>
+  {% elif bgcap %}<img class="bgcap" src="{{ bgcap }}"><div class="bgshade"></div>
+  {% elif kind == 'broll' %}<div class="grid-bg"></div>
+  {% else %}<div class="grain"></div>{% endif %}
+  <div class="progress"><i></i></div>
+  <div class="wm">{{ lam_wm }}</div>
+  <div class="tag">{{ tag }}{% if rumor %} · <b>RUMOR</b>{% endif %}</div>
+
+  <div class="stage">
+  {% if kicker %}<div class="kicker in">{{ kicker }}</div>{% endif %}
+
+  {% if mode == 'hook' %}
+    <div class="hook words" data-fit="560" data-step=".09">{{ text|hl(highlight) }}</div>
+    {% if chips %}<div class="zone" style="top:{{ 920 }}px;height:130px;justify-content:flex-end"><div class="chips">
+      {% for c in chips %}<div class="chip" style="--d:{{ c.t }}s">{{ c.text }}</div>{% endfor %}</div></div>{% endif %}
+
+  {% elif mode == 'closing' %}
+    <div class="question words" data-fit="640" data-step=".07">{{ text }}</div>
+
+  {% else %}
+    {% set show_head = kind not in ('typographic', 'quote_card', 'headline_card', 'broll') and headline %}
+    {% if show_head %}<div class="headline words" data-fit="170" data-step=".06">{{ headline|hl(highlight) }}</div>{% endif %}
+    <div class="zone{{ '' if show_head else ' full' }}">
+    {% if kind == 'data_card' and rows %}
+      <div class="card in" style="--d:.15s"><div class="k">{{ card_title }}</div>
+        {% for r in rows %}<div class="row in{{ ' hi' if loop.index0 == (hi or 0) }}" style="--d:{{ r[2] }}s"><span class="lb">{{ r[0] }}</span><span class="vl">{{ r[1] }}</span></div>{% endfor %}
+      </div>
+    {% elif kind == 'chart_bars' and bars %}
+      <div class="bars">
+        {% set mx = bars|map(attribute='value')|max %}
+        {% for b in bars %}<div class="bar in" style="--d:{{ b.t }}s"><div class="lbl"><span>{{ b.label }}</span><span>{{ b.shown }}</span></div>
+          <div class="track"><div class="fill" style="--d:{{ b.t + 0.15 }}s;width:{{ [b.value / mx * 100, 3]|max if mx else 3 }}%;background:var(--{{ 'signal' if loop.index0 == (hi or 0) else 'cobalt' }})"></div></div></div>{% endfor %}
+      </div>
+    {% elif kind == 'source_capture' and capture %}
+      <div class="cap-frame in" style="--d:.1s"><div class="cap-bar"><i></i><i></i><i></i><span>{{ capture_domain }}</span></div>
+        <div class="cap-view"><img class="cap-img" src="{{ capture }}"><div class="cap-scrim"></div></div></div>
+    {% elif kind == 'quote_card' %}
+      <div class="said in"><div class="quote words" data-fit="460" data-step=".06">{{ headline or text }}</div></div>
+    {% else %}
+      <div class="typo words" data-fit="{{ 420 if chips else 560 }}" data-step=".08">{{ (headline or text)|hl(highlight) }}</div>
+    {% endif %}
+    {% if chips and kind != 'source_capture' %}<div class="chips">{% for c in chips %}<div class="chip{{ ' alt' if not loop.first }}" style="--d:{{ c.t }}s">{{ c.text }}</div>{% endfor %}</div>{% endif %}
+    </div>
+  {% endif %}
+  </div>
+  {% if lower_third %}<div class="lt">{{ lower_third }}</div>{% endif %}
+{% endif %}
+</div>
+<script>
+(() => {
+document.querySelectorAll('[data-fit]').forEach(el => {
+  const max = +el.dataset.fit; let fs = parseFloat(getComputedStyle(el).fontSize), lh = parseFloat(getComputedStyle(el).lineHeight);
+  const ratio = lh / fs;
+  while (el.scrollHeight > max && fs > 24) { fs -= 2; el.style.fontSize = fs + 'px'; el.style.lineHeight = (fs * ratio) + 'px'; }
+});
+// revelação palavra a palavra
+document.querySelectorAll('.words').forEach(el => {
+  const step = +(el.dataset.step || .08); let i = 0;
+  const wrap = node => {
+    if (node.nodeType === 3) {
+      const frag = document.createDocumentFragment();
+      node.textContent.split(/(\s+)/).forEach(tok => {
+        if (!tok) return;
+        if (/^\s+$/.test(tok)) { frag.appendChild(document.createTextNode(tok)); return; }
+        const s = document.createElement('span'); s.className = 'w'; s.textContent = tok;
+        s.style.animationDelay = (0.12 + i++ * step) + 's'; frag.appendChild(s);
+      });
+      node.replaceWith(frag);
+    } else if (node.nodeType === 1 && node.classList.contains('hl')) {
+      node.classList.add('w'); node.style.animationDelay = (0.12 + i++ * step) + 's';
+    } else if (node.nodeType === 1) { [...node.childNodes].forEach(wrap); }
+  };
+  [...el.childNodes].forEach(wrap);
+});
+window.seek = t => document.getAnimations().forEach(a => { a.currentTime = t * 1000; });
+const imgs = [...document.images];
+Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => {
+  document.getAnimations().forEach(a => a.pause());
+  window.seek(9999);  // estado final para a capa / screenshot estático
+  document.body.dataset.ready = '1';
+});
+})();
+</script>
+</body></html>

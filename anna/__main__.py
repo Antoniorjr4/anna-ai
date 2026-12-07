@@ -1,0 +1,364 @@
+"""CLI: python -m anna <comando>"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import shutil
+from pathlib import Path
+import sys
+
+from .config import settings
+
+
+def _print(obj) -> None:
+    print(json.dumps(obj, ensure_ascii=False, indent=2, default=str))
+
+
+def cmd_doctor(_: argparse.Namespace) -> int:
+    from .llm.claude_cli import check_login
+
+    checks = {}
+    try:
+        checks["claude_bin"] = settings.resolve_claude_bin()
+        ok, msg = check_login()
+        checks["claude_login"] = "ok" if ok else msg
+    except FileNotFoundError as exc:
+        checks["claude_bin"] = str(exc)
+    try:
+        from .config import find_tool
+        checks["ffmpeg"] = find_tool("ffmpeg")
+    except Exception as exc:
+        checks["ffmpeg"] = f"ausente: {exc}"
+    checks["db"] = str(settings.db_path)
+    checks["timezone"] = str(settings.tz)
+    _print(checks)
+    return 0 if checks.get("claude_login") == "ok" else 1
+
+
+def cmd_radar(a: argparse.Namespace) -> int:
+    from .pipeline import default_batch_date, run_radar
+
+    _print(run_radar(a.date or default_batch_date()))
+    return 0
+
+
+def cmd_factcheck(a: argparse.Namespace) -> int:
+    from .pipeline import default_batch_date, run_factcheck
+
+    _print(run_factcheck(a.date or default_batch_date()))
+    return 0
+
+
+def cmd_write(a: argparse.Namespace) -> int:
+    from .pipeline import default_batch_date, export_batch, run_editorial
+
+    d = a.date or default_batch_date()
+    pieces = run_editorial(d)
+    _print({"pieces": [(p["slot"], p["status"]) for p in pieces], "output": str(export_batch(d, pieces))})
+    return 0
+
+
+def cmd_batch(a: argparse.Namespace) -> int:
+    from .pipeline import run_batch
+
+    res = run_batch(a.date, skip_radar=a.skip_radar)
+    _print(res)
+    return 1 if "error" in res else 0
+
+
+def cmd_status(a: argparse.Namespace) -> int:
+    from .db import connect
+    from .pipeline import default_batch_date
+
+    d = a.date or default_batch_date()
+    conn = connect()
+    ev = conn.execute("SELECT status, COUNT(*) n FROM events WHERE batch_date=? GROUP BY status", (d,)).fetchall()
+    pc = conn.execute("SELECT slot, format, status, pillar FROM pieces WHERE batch_date=? ORDER BY slot", (d,)).fetchall()
+    calls = conn.execute("SELECT purpose, ok, duration_ms, error FROM llm_calls ORDER BY id DESC LIMIT 10").fetchall()
+    _print({"batch_date": d, "events": {r["status"]: r["n"] for r in ev}, "pieces": [dict(r) for r in pc],
+            "last_llm_calls": [dict(r) for r in calls]})
+    return 0
+
+
+def cmd_render(a: argparse.Namespace) -> int:
+    """Fase 3: renderiza as peças roteirizadas do lote em arquivos finais (Reels MP4 + carrosséis JPEG)."""
+    from .media.carousel import render_carousel
+    from .media.reel import render_reel
+    from .pipeline import default_batch_date
+
+    d = a.date or default_batch_date()
+    base = settings.output_dir / d
+    results, failed = {}, 0
+    for f in sorted((base / "pecas").glob("*.json")):
+        if a.only and not any(o in f.stem for o in a.only.split(",")):
+            continue
+        piece = json.loads(f.read_text(encoding="utf-8"))
+        if not piece.get("script"):
+            results[f.stem] = "sem roteiro"
+            continue
+        out = base / "midia" / f.stem
+        try:
+            if piece["script"].get("format") == "reel":
+                results[f.stem] = render_reel(piece, out)
+            else:
+                jpgs = render_carousel(piece, out, settings.handle)
+                results[f.stem] = {"slides": len(jpgs), "ok": 2 <= len(jpgs) <= 10, "files": [str(j) for j in jpgs]}
+        except Exception as exc:  # uma peça quebrada não derruba o lote
+            logging.exception("render falhou: %s", f.stem)
+            results[f.stem] = {"ok": False, "error": str(exc)[-800:]}
+        failed += not results[f.stem].get("ok", False) if isinstance(results[f.stem], dict) else 0
+    (base / "midia").mkdir(parents=True, exist_ok=True)
+    (base / "midia" / "render_report.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+    _print(results)
+    return 1 if failed else 0
+
+
+def cmd_daily(a: argparse.Namespace) -> int:
+    from .publish.flow import run_daily
+
+    _setup_file_log("daily")
+    res = run_daily(a.date, skip_batch=a.skip_batch)
+    _print(res)
+    return 1 if res.get("errors") or "error" in res.get("batch", {}) else 0
+
+
+def cmd_tick(_: argparse.Namespace) -> int:
+    from .publish.flow import run_tick
+
+    _setup_file_log("tick")
+    _print(run_tick())
+    return 0
+
+
+def cmd_work(_: argparse.Namespace) -> int:
+    from .publish.flow import run_worker
+
+    _setup_file_log("work")
+    _print({"jobs_done": run_worker()})
+    return 0
+
+
+def cmd_review(a: argparse.Namespace) -> int:
+    """Reenvia para revisão peças já renderizadas de um lote (sem gerar nada novo)."""
+    from .publish.flow import run_daily
+
+    _print(run_daily(a.date, skip_batch=True))
+    return 0
+
+
+def cmd_telegram_setup(_: argparse.Namespace) -> int:
+    """Assistente: pede o token do bot (sem mostrar na tela), espera o seu /start e grava tudo no .env."""
+    import getpass
+    import os
+    import time
+
+    from .publish.telegram import Telegram, TelegramError
+
+    token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    if not token:
+        print("Cole o token que o @BotFather te deu e aperte Enter (ele não aparece na tela, é normal):")
+        token = getpass.getpass("Token: ").strip()
+    try:
+        bot = Telegram(token=token, chat_id="").call("getMe")
+    except TelegramError as exc:
+        print(f"Token recusado pelo Telegram ({exc}). Confira se copiou inteiro, no formato 123456789:AA...")
+        return 1
+    _set_env("TELEGRAM_BOT_TOKEN", token)
+    print(f"\nToken OK: bot @{bot['username']}.")
+    print(f"Agora, no Telegram, abra https://t.me/{bot['username']} , toque em INICIAR (ou envie /start).")
+    print("Estou esperando sua mensagem (até 5 min)...")
+    tg = Telegram(token=token, chat_id="")
+    offset, deadline = None, time.time() + 300
+    while time.time() < deadline:
+        for up in tg.updates(offset, timeout=20):
+            offset = up["update_id"] + 1
+            chat = (up.get("message") or {}).get("chat") or {}
+            if chat.get("type") == "private":
+                chat_id, name = str(chat["id"]), chat.get("first_name") or chat.get("username") or ""
+                _set_env("TELEGRAM_OWNER_CHAT_ID", chat_id)
+                tg.updates(offset)  # confirma a leitura
+                Telegram(token=token, chat_id=chat_id).send_text(
+                    f"Λ ΛNNA.ai conectada. Olá, {name}! Só este chat controla o bot. /ajuda")
+                print(f"\nPronto! Conectado ao chat de {name}. Token e chat gravados no arquivo .env.")
+                return 0
+    print("Não recebi o /start a tempo. Rode o comando de novo.")
+    return 1
+
+
+def cmd_ig_check(_: argparse.Namespace) -> int:
+    """Valida o token do Instagram e mostra a conta e a cota de publicação (não publica nada)."""
+    from .db import connect
+    from .publish.flow import ig_client
+    from .publish.r2 import R2
+
+    ig = ig_client(connect())
+    out: dict = {"instagram_configurado": ig.configured, "r2_configurado": R2().configured}
+    if ig.configured:
+        try:
+            out["conta"] = ig.me()
+            out["cota_24h"] = "{}/{}".format(*ig.publishing_quota())
+        except Exception as exc:
+            out["erro_instagram"] = str(exc)
+    if out["r2_configurado"]:
+        try:
+            out["r2_uso_mb"] = round(R2().used_bytes() / 1e6, 1)
+        except Exception as exc:
+            out["erro_r2"] = str(exc)
+    _print(out)
+    return 0 if "erro_instagram" not in out and "erro_r2" not in out else 1
+
+
+def cmd_state(a: argparse.Namespace) -> int:
+    """Nuvem: o banco (estado da operação) vive num bucket R2 PRIVADO entre uma execução e outra do GitHub Actions."""
+    import os
+    from datetime import date
+
+    from .db import connect
+    from .publish.r2 import R2
+
+    bucket = os.getenv("R2_STATE_BUCKET", "anna-state").strip() or "anna-state"
+    if bucket == (os.getenv("R2_BUCKET", "anna-media").strip() or "anna-media"):
+        print("R2_STATE_BUCKET não pode ser o bucket público de mídia (o banco tem o token renovado do Instagram).")
+        return 1
+    r2, db = R2(bucket=bucket), settings.db_path
+    if a.action == "pull":
+        for suffix in ("-wal", "-shm"):
+            db.with_name(db.name + suffix).unlink(missing_ok=True)
+        found = r2.download("state/anna.db", db)
+        _print({"state": "baixado" if found else "primeira execução: banco novo", "bucket": bucket})
+    else:
+        conn = connect()
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        conn.close()
+        r2.put_private(db, "state/anna.db")
+        r2.put_private(db, f"state/backup/anna-{date.today():%d}.db")  # 31 cópias rotativas
+        _print({"state": "enviado", "bucket": bucket, "kb": round(db.stat().st_size / 1024)})
+    return 0
+
+
+SECRET_KEYS = ("CLAUDE_CODE_OAUTH_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_OWNER_CHAT_ID", "IG_ACCESS_TOKEN", "IG_USER_ID",
+               "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PUBLIC_BASE_URL", "PEXELS_API_KEY")
+
+
+def _gh() -> str:
+    found = shutil.which("gh")
+    for cand in ([found] if found else []) + [r"C:\Program Files\GitHub CLI\gh.exe"]:
+        if cand and Path(cand).exists():
+            return cand
+    raise FileNotFoundError("GitHub CLI não encontrado: winget install GitHub.cli")
+
+
+def cmd_github_secrets(_: argparse.Namespace) -> int:
+    """Copia os segredos preenchidos no .env para o GitHub Secrets do repositório (valores nunca aparecem na tela)."""
+    import subprocess
+
+    from dotenv import dotenv_values
+
+    values = dotenv_values(settings.root / ".env")
+    done, empty = [], []
+    for key in SECRET_KEYS:
+        val = (values.get(key) or "").strip()
+        if not val:
+            empty.append(key)
+            continue
+        proc = subprocess.run([_gh(), "secret", "set", key], input=val, text=True, capture_output=True, cwd=settings.root)
+        if proc.returncode != 0:
+            print(f"falhou {key}: {proc.stderr.strip()[:200]}")
+            return 1
+        done.append(key)
+    _print({"enviados_ao_github": done, "ainda_vazios_no_env": empty})
+    return 0
+
+
+def cmd_set(a: argparse.Namespace) -> int:
+    """Grava uma chave no .env pedindo o valor de forma oculta (não aparece na tela nem no histórico)."""
+    import getpass
+
+    key = a.key.strip().upper()
+    print(f"Cole o valor de {key} e aperte Enter (não aparece na tela, é normal):")
+    value = getpass.getpass(f"{key}: ").strip()
+    if not value:
+        print("Nada colado; nada mudou.")
+        return 1
+    _set_env(key, value)
+    print(f"{key} gravado no .env ({len(value)} caracteres).")
+    return 0
+
+
+def _set_env(key: str, value: str) -> None:
+    env = settings.root / ".env"
+    if not env.exists():
+        shutil.copy(settings.root / ".env.example", env)
+    lines = env.read_text(encoding="utf-8").splitlines()
+    for i, line in enumerate(lines):
+        if line.split("=", 1)[0].strip() == key:
+            comment = line.split("#", 1)[1] if "#" in line.split("=", 1)[1] else ""
+            lines[i] = f"{key}={value}" + (f"   #{comment}" if comment else "")
+            break
+    else:
+        lines.append(f"{key}={value}")
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def _setup_file_log(name: str) -> None:
+    from logging.handlers import RotatingFileHandler
+
+    logs = settings.root / "data" / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    h = RotatingFileHandler(logs / f"{name}.log", maxBytes=2_000_000, backupCount=3, encoding="utf-8")
+    h.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s"))
+    logging.getLogger().addHandler(h)
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")  # console do Windows (cp1252) não imprime Λ
+    p = argparse.ArgumentParser(prog="anna", description="ΛNNA.ai — fábrica de conteúdo (Fases 2–4)")
+    p.add_argument("-v", "--verbose", action="store_true")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("doctor", help="checa Claude CLI logado, FFmpeg, banco").set_defaults(fn=cmd_doctor)
+    for name, fn, hlp in (("radar", cmd_radar, "coleta fontes e monta eventos"),
+                          ("factcheck", cmd_factcheck, "verifica eventos (regra de 2 fontes)"),
+                          ("write", cmd_write, "planeja a grade e escreve os roteiros"),
+                          ("status", cmd_status, "resumo do lote")):
+        sp = sub.add_parser(name, help=hlp)
+        sp.add_argument("--date")
+        sp.set_defaults(fn=fn)
+    b = sub.add_parser("batch", help="lote completo: radar → fact-check → roteiros → output/")
+    b.add_argument("--date")
+    b.add_argument("--skip-radar", action="store_true")
+    b.set_defaults(fn=cmd_batch)
+    r = sub.add_parser("render", help="Fase 3: gera Reels MP4 e carrosséis JPEG do lote")
+    r.add_argument("--date")
+    r.add_argument("--only", help="filtra peças por trecho do nome, ex.: 08h30,12h00")
+    r.set_defaults(fn=cmd_render)
+    dl = sub.add_parser("daily", help="Fase 4: lote do dia + render (warm-up) + revisão no Telegram")
+    dl.add_argument("--date")
+    dl.add_argument("--skip-batch", action="store_true", help="não gera roteiros; usa o lote já existente")
+    dl.set_defaults(fn=cmd_daily)
+    rv = sub.add_parser("review", help="reenvia para revisão as peças de um lote já gerado")
+    rv.add_argument("--date")
+    rv.set_defaults(fn=cmd_review)
+    sub.add_parser("tick", help="ciclo de 5 min: Telegram, publicação no horário, métricas, manutenção").set_defaults(fn=cmd_tick)
+    sub.add_parser("work", help="processa ajustes e trocas de pauta pedidos no Telegram").set_defaults(fn=cmd_work)
+    sub.add_parser("telegram-setup", help="descobre e grava o seu chat_id (mande /start ao bot antes)").set_defaults(fn=cmd_telegram_setup)
+    st = sub.add_parser("state", help="nuvem: baixa/sobe o banco do bucket R2 privado")
+    st.add_argument("action", choices=("pull", "push"))
+    st.set_defaults(fn=cmd_state)
+    sub.add_parser("github-secrets", help="nuvem: copia os segredos do .env para o GitHub Secrets").set_defaults(fn=cmd_github_secrets)
+    se = sub.add_parser("set", help="grava uma chave no .env sem mostrar o valor (ex.: anna set IG_ACCESS_TOKEN)")
+    se.add_argument("key")
+    se.set_defaults(fn=cmd_set)
+    sub.add_parser("ig-check", help="valida token do Instagram, cota e R2 (não publica)").set_defaults(fn=cmd_ig_check)
+    a = p.parse_args(argv)
+    logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+                        datefmt="%H:%M:%S")
+    for noisy in ("httpx", "trafilatura", "htmldate", "charset_normalizer"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

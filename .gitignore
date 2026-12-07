@@ -1,0 +1,13 @@
+# ΛNNA.ai — NUNCA versionar segredos, estado ou mídia gerada (o repositório é público)
+.env
+.env.*
+!.env.example
+data/
+output/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.claude/
+*.log
+*.lock

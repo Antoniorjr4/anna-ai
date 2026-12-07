@@ -1,0 +1,192 @@
+from datetime import datetime, timedelta, timezone
+
+from anna.editorial.formats import GRADE
+from anna.editorial.lint import lint_carousel, lint_reel
+from anna.editorial.schemas import CarouselScript, ReelScript
+from anna.editorial.writer import assemble_caption
+from anna.llm.claude_cli import inline_schema
+from anna.radar.cluster import Item, cluster
+from anna.radar.score import classify, viral_score
+from anna.textutil import (canonical_url, entities, extract_numbers, number_supported, quote_in_text,
+                           registrable_domain, title_key)
+
+NOW = datetime.now(timezone.utc)
+
+
+def test_canonical_and_domain():
+    assert canonical_url("http://www.Site.com/a/b/?utm_source=x&id=3#frag") == "https://site.com/a/b?id=3"
+    assert registrable_domain("https://news.uol.com.br/x") == "uol.com.br"
+    assert registrable_domain("https://blogs.nvidia.com/feed") == "nvidia.com"
+
+
+def test_numbers_normalization():
+    assert extract_numbers("RTX com 24GB e 1,5 TB/s por US$ 1.999") == {"24", "1.5", "1999"}
+    assert extract_numbers("1,000,000 tokens") == {"1000000"}
+    assert number_supported("1.5", {"1500000"})       # 1,5 milhão
+    assert number_supported("24", {"23.8"})          # arredondamento
+    assert not number_supported("32", {"24"})
+
+
+def test_quote_verification_is_literal():
+    text = "Nvidia said the RTX 5090 ships with 32 GB of GDDR7 memory — a 33% jump."
+    assert quote_in_text("ships with 32 GB of GDDR7 memory", text)
+    assert quote_in_text("ships  with 32 GB of GDDR7 memory", text)   # espaços normalizados
+    assert not quote_in_text("ships with 48 GB of GDDR7 memory", text)  # número trocado reprova
+    assert not quote_in_text("32 GB", text)                            # curto demais para valer
+
+
+def _item(i, title, domain):
+    from anna.textutil import tokens
+    it = Item(i, domain, 2, None, f"https://{domain}/{i}", title, "", NOW, 0)
+    it.toks, it.ents = set(tokens(title)), entities(title)
+    return it
+
+
+def test_cluster_groups_same_event_and_avoids_chaining():
+    items = [
+        _item(1, "Nvidia launches RTX 5090 with 32GB GDDR7 memory", "a.com"),
+        _item(2, "RTX 5090 launched by Nvidia: 32GB of GDDR7", "b.com"),
+        _item(3, "Nvidia RTX 5090 review: 32GB GDDR7 tested in games", "c.com"),
+        _item(4, "Bitcoin falls below $80,000 as ETF outflows grow", "d.com"),
+    ]
+    events = cluster(items)
+    sizes = sorted(len(e.items) for e in events)
+    assert sizes == [1, 3]
+
+
+def test_classify_and_score():
+    pillar, _ = classify("Nvidia RTX 5090 tem 32 GB de VRAM GDDR7")
+    assert pillar == "hardware"
+    pillar, _ = classify("OpenAI lança novo modelo de linguagem com agentes")
+    assert pillar == "ia"
+    s_new, _ = viral_score(title="OpenAI launches GPT model with 1M tokens", summary="", published_at=NOW, n_domains=4,
+                           best_tier=1, traction=300, pillar_scores={"ia": 8})
+    s_old, _ = viral_score(title="OpenAI launches GPT model with 1M tokens", summary="", published_at=NOW - timedelta(hours=40),
+                           n_domains=1, best_tier=3, traction=0, pillar_scores={"ia": 8})
+    s_deal, _ = viral_score(title="Black Friday deal: RTX 5090 discount", summary="", published_at=NOW, n_domains=4,
+                            best_tier=2, traction=0, pillar_scores={"hardware": 8})
+    assert s_new > s_old and s_new > s_deal
+
+
+FC = {
+    "title_pt": "Teste", "context_pt": "", "pillar": "hardware", "is_rumor": False, "checked_at": "06/12/2026 22:00 BRT",
+    "confirmed_domains": ["a.com", "b.com"], "risk_notes": "",
+    "claims": [
+        {"id": "C1", "text": "A placa tem 32 GB de memória GDDR7", "kind": "numero", "core": True, "status": "confirmed",
+         "domains": ["a.com", "b.com"], "evidence": [{"quote": "ships with 32 GB of GDDR7 memory", "verified": True}]},
+        {"id": "C2", "text": "Custa US$ 1.999", "kind": "numero", "core": False, "status": "single_source",
+         "domains": ["a.com"], "evidence": [{"quote": "priced at $1,999", "verified": True}]},
+    ],
+}
+
+
+def _reel(**over):
+    beat = {"narration": "A nova placa chega com 32 GB de memória GDDR7 para IA local e jogos.", "on_screen": "32 GB GDDR7",
+            "visual": {"kind": "data_card", "description": "card", "query": "", "data": ["VRAM: 32 GB"]}, "seconds": 7}
+    base = {
+        "format": "reel", "title_internal": "x",
+        "hook": {"spoken": "32 GB de memória numa placa de consumo.", "on_screen": "32 GB numa placa"},
+        "beats": [beat] * 6, "closing_line": "Você rodaria modelos locais com essa memória?", "target_seconds": 40,
+        "lower_third": "FONTE: a.com · b.com", "claims_used": ["C1"],
+        "caption": {"first_line": "Placa com 32 GB de VRAM", "body": "Contexto.", "cta": "Guarda pra comparar depois.",
+                    "hashtags": ["#gpu", "#ialocal", "#hardware"]},
+        "cover": {"title": "32 GB de VRAM", "highlight_word": "VRAM"},
+    }
+    base.update(over)
+    return ReelScript.model_validate(base)
+
+
+def test_lint_reel_pass_and_failures():
+    spec = next(s for s in GRADE if s.key == "reel_hardware_games")
+    assert lint_reel(_reel(), spec, FC) == []
+    bad = _reel(hook={"spoken": "Fala galera, custa US$ 1.999 agora.", "on_screen": "x"}, claims_used=["C2"])
+    issues = " ".join(lint_reel(bad, spec, FC))
+    assert "fala galera" in issues
+    assert "1999" in issues           # número só de fonte única não passa
+    assert "C2" in issues
+
+
+def test_lint_carousel_rules():
+    spec = next(s for s in GRADE if s.key == "post_viral")
+    data = {"format": "carousel", "title_internal": "x", "claims_used": ["C1"], "source_footer": "FONTE: a.com · b.com",
+            "slides": [{"type": "cover", "title": "32 GB de VRAM", "highlight_word": "VRAM", "body": "",
+                        "big_number": "32 GB", "quote_author": ""}],
+            "caption": {"first_line": "x", "body": "y", "cta": "z", "hashtags": ["#a", "#b", "#c"]},
+            "cover": {"title": "32 GB de VRAM", "highlight_word": "VRAM"}}
+    assert lint_carousel(CarouselScript.model_validate(data), spec, FC) == []
+    data["slides"][0]["big_number"] = "32 GB GDDR7"
+    assert any("6 caracteres" in i for i in lint_carousel(CarouselScript.model_validate(data), spec, FC))
+
+
+def test_caption_assembly_adds_sources_and_crypto_disclaimer():
+    cap = {"first_line": "L1", "body": "B", "cta": "C", "hashtags": ["#a", "#b", "#c"]}
+    text = assemble_caption(cap, {**FC, "pillar": "cripto"})
+    assert "Λ Fontes: a.com · b.com" in text and "Não é recomendação de investimento" in text
+
+
+def test_inline_schema_has_no_refs():
+    import json
+    s = json.dumps(inline_schema(ReelScript))
+    assert "$ref" not in s and '"additionalProperties": false' in s
+    schema = inline_schema(ReelScript)
+    cover = schema["properties"]["cover"]
+    assert set(cover["required"]) <= set(cover["properties"])  # campo 'title' não pode sumir
+    car = inline_schema(CarouselScript)["properties"]["slides"]["items"]
+    assert "title" in car["properties"]
+
+
+def test_title_key_stable():
+    assert title_key("Nvidia lança a RTX 5090") == title_key("RTX 5090: Nvidia lança")
+
+
+def test_reel_card_helpers():
+    from anna.media.reel import _bars, _hi, _rows
+
+    assert _rows(["Prazo anterior: vários anos", "sem dois pontos"]) == [("Prazo anterior", "vários anos")]
+    bars = _bars(["Antes: 800 MHz", "Core 2000HX: 300 MHz", "Total: 1.200 W", "Boost: 5,8 GHz"])
+    assert [b["value"] for b in bars] == [800.0, 300.0, 1200.0, 5.8]
+    assert _bars(["Prazo: vários anos"]) == []
+    assert _hi(["Modo antes", "Modo novo"]) == 1 and _hi(["P-cores", "E-cores"]) == 0
+
+
+def test_captions_grouping_and_ass(tmp_path):
+    from anna.media.captions import build_ass, group_words
+    from anna.media.tts import Word
+
+    words = [Word(f"w{i}", i * 0.3, i * 0.3 + 0.25) for i in range(8)] + [Word("fim.", 3.0, 3.3)]
+    groups = group_words(words)
+    assert all(len(g) <= 6 for g in groups) and sum(map(len, groups)) == len(words)
+    ass = build_ass(words, tmp_path / "c.ass").read_text(encoding="utf-8")
+    assert ass.count("Dialogue:") == len(words) and "Sora ExtraBold" in ass
+
+
+def test_number_chips_follow_narration():
+    from anna.media.reel import _chips
+    from anna.media.tts import Word
+
+    ws = [Word("Boost", 0.1, 0.4), Word("de", 0.4, 0.5), Word("5,8", 0.5, 0.9), Word("GHz", 0.9, 1.2),
+          Word("em", 1.2, 1.3), Word("2027.", 1.3, 1.8)]
+    chips = _chips(ws, 4.0, exclude="")
+    assert [c["text"] for c in chips] == ["5,8 GHz", "2027"] and chips[0]["t"] == 0.45
+    assert [c["text"] for c in _chips(ws, 4.0, exclude="lançamento em 2027")] == ["5,8 GHz"]
+
+
+def test_tighten_shortens_pauses(tmp_path):
+    import shutil
+    if not shutil.which("ffmpeg"):
+        from anna.config import find_tool
+        try:
+            find_tool("ffmpeg")
+        except Exception:
+            import pytest
+            pytest.skip("ffmpeg ausente")
+    import subprocess
+    from anna.config import find_tool
+    from anna.media.audio import tighten
+    from anna.media.tts import Word
+
+    src = tmp_path / "s.wav"
+    subprocess.run([find_tool("ffmpeg"), "-v", "error", "-f", "lavfi", "-i", "sine=f=300:d=4", "-ar", "48000", str(src)], check=True)
+    words = [Word("a", 0.5, 1.0), Word("b", 2.0, 2.5), Word("c", 2.55, 3.0)]
+    dur, new = tighten(src, words, tmp_path / "t.wav")
+    assert dur < 2.0 and new[0].start < 0.1 and abs((new[2].start - new[1].start) - 0.55) < 1e-6

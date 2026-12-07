@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="530 480 875 718" role="img" aria-label="Λ">
+  <!-- traço principal (paper) -->
+  <polygon fill="#ECEBE7" points="863,490 985,490 1285,1188 1173,1188 925,645 725,1065 810,1065 760,1188 538,1188"/>
+  <!-- traço interno (cobalt) -->
+  <polygon fill="#3B5BCC" points="933,684 960,742 800,1065 745,1065"/>
+  <polygon fill="#3B5BCC" points="993,1065 1118,1065 1173,1188 1048,1188"/>
+  <!-- faixa externa (signal) -->
+  <polygon fill="#FF5A00" points="1000,490 1092,490 1395,1188 1303,1188"/>
+  <polygon fill="#FF5A00" points="810,1065 938,1065 880,1188 760,1188"/>
+</svg>

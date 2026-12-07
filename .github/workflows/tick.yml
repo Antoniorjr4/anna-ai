@@ -1,0 +1,62 @@
+# Ciclo: lê seus cliques no Telegram, refaz peças (Ajustar/Trocar pauta), publica no horário o que foi APROVADO,
+# expira o que passou do prazo, coleta métricas, renova o token e limpa o R2.
+name: ANNA · Ciclo
+on:
+  schedule:
+    - cron: "*/10 9-23 * * *"   # a cada 10 min, 06:00–20:59 em Brasília
+    - cron: "*/10 0-2 * * *"    # 21:00–23:59 em Brasília
+    - cron: "10 11 * * *"       # 08:10 → espera até 08:30
+    - cron: "40 14 * * *"       # 11:40 → 12:00
+    - cron: "10 18 * * *"       # 15:10 → 15:30
+    - cron: "10 21 * * *"       # 18:10 → 18:30
+    - cron: "40 23 * * *"       # 20:40 → 21:00
+  workflow_dispatch:
+
+concurrency:
+  group: anna-state
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      TZ: America/Sao_Paulo
+      PYTHONIOENCODING: utf-8
+      IG_HANDLE: ${{ vars.IG_HANDLE || 'anna.ai.tech' }}
+      ANNA_INLINE_WORKER: "1"
+      ANNA_EARLY_WAIT_S: "1500"
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+      TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}
+      IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+      IG_USER_ID: ${{ secrets.IG_USER_ID }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+      R2_BUCKET: ${{ vars.R2_BUCKET || 'anna-media' }}
+      R2_STATE_BUCKET: ${{ vars.R2_STATE_BUCKET || 'anna-state' }}
+      PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+      WARMUP: ${{ vars.WARMUP || 'on' }}
+      ANNA_DRY_RUN: ${{ vars.ANNA_DRY_RUN || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Baixar estado
+        run: python -m anna state pull
+      - name: Ciclo
+        run: python -m anna tick
+      - name: Salvar estado
+        if: always()
+        run: python -m anna state push
+      - name: Logs
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-tick-${{ github.run_id }}
+          path: data/logs/
+          retention-days: 3

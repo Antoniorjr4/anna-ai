@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ΛNNA.ai — Brand Board v1.0</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --obsidian:#0E0E10; --graphite:#17171A; --surface:#202024; --line:#2C2C31;
+    --muted:#8A8A93; --paper:#ECEBE7; --signal:#FF5A00; --cobalt:#3B5BCC;
+    --cobalt-light:#6F8BFF; --alert:#FF3B3B;
+    --display:'Sora',system-ui,sans-serif; --text:'Inter',system-ui,sans-serif; --mono:'JetBrains Mono',ui-monospace,monospace;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--obsidian);color:var(--paper);font-family:var(--text);-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1240px;margin:0 auto;padding:72px 40px 120px}
+  .kicker{font:600 12px/1 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  h1{font:800 64px/1.02 var(--display);letter-spacing:-.03em;margin:14px 0 12px}
+  h1 em{font-style:normal;color:var(--signal)}
+  .lede{color:var(--muted);font-size:17px;max-width:640px;line-height:1.55}
+  section{margin-top:88px}
+  h2{font:700 28px/1.1 var(--display);letter-spacing:-.02em;margin:10px 0 28px;display:flex;align-items:center;gap:14px}
+  h2 .n{font:600 13px/1 var(--mono);color:var(--signal);letter-spacing:.08em}
+  .grid{display:grid;gap:16px}
+  /* palette */
+  .pal{grid-template-columns:repeat(5,1fr)}
+  .sw{border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--graphite)}
+  .sw .chip{height:110px;display:flex;align-items:flex-end;padding:10px;font:600 11px var(--mono)}
+  .sw .meta{padding:12px;font:400 12px/1.5 var(--mono);color:var(--muted)}
+  .sw .meta b{display:block;color:var(--paper);font:600 13px var(--text);margin-bottom:2px}
+  .ratio{display:flex;height:14px;border-radius:3px;overflow:hidden;margin-top:18px}
+  /* type */
+  .type{grid-template-columns:1.2fr 1fr 1fr}
+  .card{background:var(--graphite);border:1px solid var(--line);border-radius:8px;padding:28px}
+  .card .spec{font:400 12px/1.6 var(--mono);color:var(--muted);margin-top:16px}
+  /* lambda */
+  .lam{grid-template-columns:repeat(4,1fr)}
+  .lam .card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;min-height:250px}
+  .avatar{width:150px;height:150px;border-radius:50%;background:var(--graphite);display:grid;place-items:center;border:1px solid var(--line)}
+  .rules{grid-template-columns:1fr 1fr;margin-top:16px}
+  .rules li{list-style:none;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px;color:var(--paper)}
+  .rules li::before{content:'Λ';font-family:var(--text);color:var(--signal);margin-right:10px;font-weight:600}
+  .rules .no li::before{content:'×';color:var(--alert)}
+  /* canvases (rendered at real px, scaled down) */
+  .frames{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
+  .frame{flex:none;position:relative;overflow:hidden;border-radius:4px;box-shadow:0 0 0 1px var(--line)}
+  .frame .canvas{position:absolute;left:0;top:0;transform-origin:0 0}
+  .s4{width:324px;height:405px} .s4 .canvas{width:1080px;height:1350px;transform:scale(.3)}
+  .s9{width:324px;height:576px} .s9 .canvas{width:1080px;height:1920px;transform:scale(.3)}
+  .cap{font:400 12px var(--mono);color:var(--muted);margin-top:10px}
+  /* carousel internals */
+  .c{background:var(--obsidian);color:var(--paper);position:relative}
+  .c .hd{position:absolute;left:72px;right:72px;top:72px;height:60px;display:flex;align-items:center;justify-content:space-between}
+  .c .hd .l{display:flex;align-items:center;gap:20px;font:600 24px var(--mono);letter-spacing:.08em}
+  .c .hd .r{font:600 24px var(--mono);color:var(--muted)}
+  .c .ft{position:absolute;left:72px;right:72px;top:1218px;height:60px;display:flex;justify-content:space-between;align-items:center;font:400 22px var(--mono);color:var(--muted);border-top:2px solid var(--line);padding-top:18px}
+  .cover-title{position:absolute;left:108px;right:108px;top:640px;font:800 104px/108px var(--display);letter-spacing:-.02em}
+  .hl{color:var(--signal)}
+  .stitle{position:absolute;left:72px;right:72px;top:192px;font:700 64px/72px var(--display);letter-spacing:-.015em}
+  .tbl{position:absolute;left:72px;right:72px;top:420px;font:600 30px/40px var(--mono)}
+  .tbl .row{display:grid;grid-template-columns:2fr 1fr 1fr;padding:26px 24px;border-bottom:2px solid var(--line)}
+  .tbl .row.h{color:var(--muted);font-size:22px;letter-spacing:.08em;border-bottom-color:var(--muted)}
+  .tbl .row.win{background:rgba(255,90,0,.08);box-shadow:inset 6px 0 0 var(--signal)}
+  .body{position:absolute;left:72px;right:72px;top:1000px;font:500 38px/54px var(--text);color:var(--paper)}
+  .big{position:absolute;left:72px;top:380px;font:800 220px/200px var(--display);letter-spacing:-.04em;color:var(--signal)}
+  .bar{position:absolute;left:72px;height:64px;border-radius:2px;display:flex;align-items:center;padding-left:22px;font:600 28px var(--mono);color:var(--obsidian)}
+  /* reel */
+  .r{background:linear-gradient(180deg,#141418 0%,#0E0E10 55%);position:relative;color:var(--paper)}
+  .zone{position:absolute;border:3px dashed rgba(255,59,59,.75);background:rgba(255,59,59,.10);font:600 26px var(--mono);color:#ff8a8a;padding:14px}
+  .safe{position:absolute;border:3px solid rgba(111,139,255,.7)}
+  .hook{position:absolute;left:60px;right:140px;top:300px;font:800 112px/116px var(--display);letter-spacing:-.025em}
+  .datacard{position:absolute;left:60px;width:820px;top:760px;background:var(--surface);border:2px solid var(--line);border-radius:8px;padding:34px 40px;font:600 34px/48px var(--mono)}
+  .datacard .k{color:var(--muted);font-size:24px;letter-spacing:.08em}
+  .capt{position:absolute;left:90px;width:840px;top:1110px;text-align:center;font:800 68px/76px var(--display);text-shadow:0 4px 24px rgba(0,0,0,.55)}
+  .lt{position:absolute;left:60px;top:1420px;font:600 30px var(--mono);color:var(--muted)}
+  .wm{position:absolute;left:60px;top:236px;width:56px;opacity:.85}
+  /* bio */
+  .ig{background:#000;border-radius:14px;padding:26px;max-width:470px;font-family:-apple-system,'Segoe UI',Inter,sans-serif}
+  .ig .top{display:flex;gap:22px;align-items:center}
+  .ig .av{width:86px;height:86px;border-radius:50%;background:var(--graphite);display:grid;place-items:center;flex:none}
+  .ig .stats{display:flex;gap:24px;font-size:14px}
+  .ig .stats b{display:block;font-size:16px}
+  .ig .name{font-weight:600;font-size:14px;margin-top:14px}
+  .ig .catg{color:#a8a8a8;font-size:13px}
+  .ig .bio{font-size:14px;line-height:1.45;white-space:pre-line;margin-top:2px}
+  .hls{display:flex;gap:14px;margin-top:18px}
+  .hls div{text-align:center;font-size:11px;color:#ddd}
+  .hls i{display:grid;place-items:center;width:58px;height:58px;border-radius:50%;background:var(--graphite);border:1px solid #333;margin-bottom:6px;font:600 10px var(--mono);color:var(--signal);font-style:normal}
+  .legend{display:flex;gap:18px;font:400 12px var(--mono);color:var(--muted);margin-top:14px}
+  .legend span::before{content:'';display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-2px}
+  .legend .a::before{background:rgba(255,59,59,.35);border:1px dashed #ff8a8a}
+  .legend .b::before{border:2px solid rgba(111,139,255,.8)}
+  footer{margin-top:96px;padding-top:24px;border-top:1px solid var(--line);font:400 12px var(--mono);color:var(--muted)}
+  @media (max-width:900px){.pal{grid-template-columns:repeat(2,1fr)}.type,.lam,.rules{grid-template-columns:1fr}h1{font-size:44px}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="lam" viewBox="530 480 875 718">
+      <polygon fill="#ECEBE7" points="863,490 985,490 1285,1188 1173,1188 925,645 725,1065 810,1065 760,1188 538,1188"/>
+      <polygon fill="#3B5BCC" points="933,684 960,742 800,1065 745,1065"/>
+      <polygon fill="#3B5BCC" points="993,1065 1118,1065 1173,1188 1048,1188"/>
+      <polygon fill="#FF5A00" points="1000,490 1092,490 1395,1188 1303,1188"/>
+      <polygon fill="#FF5A00" points="810,1065 938,1065 880,1188 760,1188"/>
+    </symbol>
+    <symbol id="lam-mono" viewBox="530 480 875 718">
+      <g fill="currentColor">
+        <polygon points="863,490 985,490 1285,1188 1173,1188 925,645 725,1065 810,1065 760,1188 538,1188"/>
+        <polygon points="933,684 960,742 800,1065 745,1065"/>
+        <polygon points="993,1065 1118,1065 1173,1188 1048,1188"/>
+        <polygon points="1000,490 1092,490 1395,1188 1303,1188"/>
+        <polygon points="810,1065 938,1065 880,1188 760,1188"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="wrap">
+  <div class="kicker">Brand board · v1.0 · Fase 1</div>
+  <h1>ΛNNA.ai — informação técnica <em>verificada</em>,<br>em 30 segundos.</h1>
+  <p class="lede">IA, hardware, games e infraestrutura cripto para quem quer o dado, não o hype. Este board é a referência visual dos renderizadores; os valores vivem em <code style="font-family:var(--mono);color:var(--paper)">brand/tokens.json</code>.</p>
+
+  <!-- 01 PALETA -->
+  <section>
+    <div class="kicker">Paleta</div>
+    <h2><span class="n">01</span>Cor com proporção 80 / 15 / 5</h2>
+    <div class="grid pal">
+      <div class="sw"><div class="chip" style="background:#0E0E10;color:#8A8A93">BG</div><div class="meta"><b>obsidian</b>#0E0E10 · fundo</div></div>
+      <div class="sw"><div class="chip" style="background:#17171A;color:#8A8A93">CARD</div><div class="meta"><b>graphite</b>#17171A · painéis</div></div>
+      <div class="sw"><div class="chip" style="background:#202024;color:#8A8A93">ELEV</div><div class="meta"><b>surface</b>#202024 · tabelas</div></div>
+      <div class="sw"><div class="chip" style="background:#2C2C31;color:#8A8A93">1–2 PX</div><div class="meta"><b>line</b>#2C2C31 · divisores</div></div>
+      <div class="sw"><div class="chip" style="background:#8A8A93;color:#0E0E10">5,6:1</div><div class="meta"><b>muted</b>#8A8A93 · secundário</div></div>
+      <div class="sw"><div class="chip" style="background:#ECEBE7;color:#0E0E10">16:1</div><div class="meta"><b>paper</b>#ECEBE7 · texto</div></div>
+      <div class="sw"><div class="chip" style="background:#FF5A00;color:#0E0E10">6,2:1</div><div class="meta"><b>signal</b>#FF5A00 · acento único</div></div>
+      <div class="sw"><div class="chip" style="background:#3B5BCC;color:#ECEBE7">3,3:1</div><div class="meta"><b>cobalt</b>#3B5BCC · gráficos</div></div>
+      <div class="sw"><div class="chip" style="background:#6F8BFF;color:#0E0E10">6,3:1</div><div class="meta"><b>cobalt-light</b>#6F8BFF · texto azul</div></div>
+      <div class="sw"><div class="chip" style="background:#FF3B3B;color:#0E0E10">5,0:1</div><div class="meta"><b>alert</b>#FF3B3B · raro</div></div>
+    </div>
+    <div class="ratio"><div style="flex:80;background:linear-gradient(90deg,#0E0E10,#17171A,#202024);border:1px solid #2C2C31"></div><div style="flex:15;background:#ECEBE7"></div><div style="flex:5;background:#FF5A00"></div></div>
+    <div class="legend" style="margin-top:8px"><span style="padding-left:0">80 % neutros · 15 % paper · ≤ 5 % acento — signal = protagonista · cobalt = referência</span></div>
+  </section>
+
+  <!-- 02 TIPOGRAFIA -->
+  <section>
+    <div class="kicker">Tipografia · Google Fonts (OFL)</div>
+    <h2><span class="n">02</span>Três famílias, três papéis</h2>
+    <div class="grid type">
+      <div class="card">
+        <div style="font:800 58px/1.02 var(--display);letter-spacing:-.025em">8B de parâmetros, <span class="hl">4 bits</span>, 5 GB.</div>
+        <div class="spec">SORA 800 / 700 / 600 — display, ganchos, números grandes</div>
+      </div>
+      <div class="card">
+        <div style="font:500 19px/1.55 var(--text)">Quantização reduz a precisão dos pesos para caber na VRAM. O custo é uma perda pequena de qualidade — que você mede, não supõe.</div>
+        <div class="spec">INTER 500 / 400 / 600 — corpo de texto</div>
+      </div>
+      <div class="card">
+        <div style="font:600 18px/1.7 var(--mono)">VRAM&nbsp;&nbsp;&nbsp;&nbsp;24 GB<br>BUS&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;384-bit<br><span style="color:var(--muted);font-weight:400">FONTE · 04/12/2026 09:12</span></div>
+        <div class="spec">JETBRAINS MONO 600 / 400 — specs, fontes, tags</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 03 LAMBDA -->
+  <section>
+    <div class="kicker">Símbolo</div>
+    <h2><span class="n">03</span>O Λ: informação, sinal, profundidade</h2>
+    <div class="grid lam">
+      <div class="card"><svg width="150" height="124"><use href="#lam"/></svg><div class="spec">TRICOLOR · uso principal</div></div>
+      <div class="card"><svg width="150" height="124" style="color:var(--paper)"><use href="#lam-mono"/></svg><div class="spec">MONO PAPER · cabeçalhos</div></div>
+      <div class="card"><div class="avatar"><svg width="92" height="76"><use href="#lam"/></svg></div><div class="spec">AVATAR · só o símbolo</div></div>
+      <div class="card"><div style="display:flex;align-items:center;gap:16px"><svg width="40" height="33" style="color:var(--paper)"><use href="#lam-mono"/></svg><span style="font:800 40px var(--display);letter-spacing:-.01em">ΛNNA.ai</span></div><div class="spec">MÍN. 32 PX · respiro = barra</div></div>
+    </div>
+    <div class="grid rules">
+      <ul class="card"><li>Tricolor ou mono paper — nada além disso</li><li>Respiro mínimo = altura da barra horizontal</li><li>Sempre asset SVG, nunca glifo de fonte</li><li>Outro do Reel: paper → cobalt → signal, 12 frames cada</li></ul>
+      <ul class="card no"><li>Rotacionar, distorcer, contornar</li><li>Glow, sombra, gradiente, neon</li><li>"IΛ", "GΛMES" — Λ só no nome da marca</li><li>Sobre foto sem scrim obsidian ≥ 55 %</li></ul>
+    </div>
+  </section>
+
+  <!-- 04 CARROSSEL -->
+  <section>
+    <div class="kicker">Carrossel · 1080 × 1350 · exemplo de layout</div>
+    <h2><span class="n">04</span>Capa, slide técnico, slide de dado</h2>
+    <div class="frames">
+      <div>
+        <div class="frame s4"><div class="canvas c">
+          <div class="hd"><div class="l"><svg width="48" height="40" style="color:var(--paper)"><use href="#lam-mono"/></svg>HARDWARE · IA LOCAL</div><div class="r">01 / 07</div></div>
+          <div class="cover-title">Quanto de <span class="hl">VRAM</span> você precisa para rodar IA local</div>
+          <div style="position:absolute;right:72px;bottom:72px;font:600 40px var(--mono);color:var(--muted)">→</div>
+        </div></div>
+        <div class="cap">capa · título y 640–1150 · x 108–972</div>
+      </div>
+      <div>
+        <div class="frame s4"><div class="canvas c">
+          <div class="hd"><div class="l"><svg width="48" height="40" style="color:var(--paper)"><use href="#lam-mono"/></svg>HARDWARE · IA LOCAL</div><div class="r">03 / 07</div></div>
+          <div class="stitle">Regra de bolso: parâmetros × bits ÷ 8, <span class="hl">+20 %</span></div>
+          <div class="tbl">
+            <div class="row h"><span>MODELO</span><span>Q4</span><span>FP16</span></div>
+            <div class="row win"><span>8B</span><span>~5 GB</span><span>~19 GB</span></div>
+            <div class="row"><span>14B</span><span>~8 GB</span><span>~34 GB</span></div>
+            <div class="row"><span>32B</span><span>~19 GB</span><span>~77 GB</span></div>
+            <div class="row"><span>70B</span><span>~42 GB</span><span>~168 GB</span></div>
+          </div>
+          <div class="body" style="top:1010px;font-size:34px;line-height:48px;color:var(--muted)">Os 20 % cobrem cache de contexto e overhead do runtime. Contexto longo pede mais.</div>
+          <div class="ft"><span>FONTE: cálculo ΛNNA · pesos + 20 % overhead</span><span>@anna.ai</span></div>
+        </div></div>
+        <div class="cap">tabela · linha vencedora em signal</div>
+      </div>
+      <div>
+        <div class="frame s4"><div class="canvas c">
+          <div class="hd"><div class="l"><svg width="48" height="40" style="color:var(--paper)"><use href="#lam-mono"/></svg>HARDWARE · IA LOCAL</div><div class="r">05 / 07</div></div>
+          <div class="stitle">Q4 vs FP16 no mesmo modelo 8B</div>
+          <div class="bar" style="top:420px;width:215px;background:var(--signal)">Q4</div>
+          <div style="position:absolute;left:311px;top:430px;font:600 40px var(--mono)">~5 GB</div>
+          <div class="bar" style="top:530px;width:860px;background:var(--cobalt);color:var(--paper)">FP16</div>
+          <div class="big" style="top:720px;color:var(--paper)">4<span class="hl">×</span></div>
+          <div class="body" style="top:960px">menos memória para o mesmo número de parâmetros. É isso que coloca um 8B dentro de uma placa de 8 GB.</div>
+          <div class="ft"><span>FONTE: cálculo ΛNNA · 16 bits ÷ 4 bits</span><span>@anna.ai</span></div>
+        </div></div>
+        <div class="cap">comparação · signal = protagonista</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 05 REEL -->
+  <section>
+    <div class="kicker">Reel · 1080 × 1920</div>
+    <h2><span class="n">05</span>Zonas seguras e composição</h2>
+    <div class="frames">
+      <div>
+        <div class="frame s9"><div class="canvas r">
+          <svg class="wm" width="56" height="46"><use href="#lam"/></svg>
+          <div class="hook">8 GB de VRAM rodam <span class="hl">mais IA</span> do que você imagina.</div>
+          <div class="datacard"><div class="k">MODELO 8B · QUANTIZADO Q4</div>~5 GB de VRAM<br><span style="color:var(--muted)">sobram ~3 GB p/ contexto</span></div>
+          <div class="capt">cabe numa placa <span class="hl">de entrada</span></div>
+          <div class="lt">FONTE: CÁLCULO ΛNNA · 06/12/2026</div>
+        </div></div>
+        <div class="cap">composição final</div>
+      </div>
+      <div>
+        <div class="frame s9"><div class="canvas r">
+          <svg class="wm" width="56" height="46"><use href="#lam"/></svg>
+          <div class="hook">8 GB de VRAM rodam <span class="hl">mais IA</span> do que você imagina.</div>
+          <div class="capt">cabe numa placa <span class="hl">de entrada</span></div>
+          <div class="zone" style="left:0;top:0;width:1080px;height:220px">UI TOPO 0–220</div>
+          <div class="zone" style="left:0;top:1500px;width:1080px;height:420px">UI BASE 1500–1920 · username, legenda, áudio</div>
+          <div class="zone" style="left:940px;top:1000px;width:140px;height:500px;font-size:20px">AÇÕES</div>
+          <div class="safe" style="left:60px;top:220px;width:880px;height:1280px"></div>
+          <div class="safe" style="left:90px;top:1080px;width:840px;height:280px;border-style:dashed;border-color:rgba(255,90,0,.8)"></div>
+          <div class="safe" style="left:0;top:240px;width:1080px;height:1440px;border-color:rgba(236,235,231,.35);border-style:dotted"></div>
+        </div></div>
+        <div class="cap">overlay de zonas</div>
+        <div class="legend"><span class="a">UI do Instagram</span><span class="b">segura 60–940 × 220–1500</span></div>
+      </div>
+      <div style="max-width:470px;flex:1;min-width:300px">
+        <div class="card" style="font-size:14px;line-height:1.7">
+          <div class="kicker" style="margin-bottom:12px">Timeline padrão · Reel 1 (30–45 s)</div>
+          <div style="font:400 13px/1.9 var(--mono);color:var(--paper)">
+            <span class="hl">00:00–00:02</span> Gancho tipográfico tela cheia<br>
+            00:02–00:08 Contexto + B-roll com scrim<br>
+            00:08–00:25 Dado central · card mono · count-up<br>
+            00:25–00:35 "Por que importa" para quem assiste<br>
+            00:35–00:40 Pergunta / CTA nativo<br>
+            <span style="color:var(--cobalt-light)">00:40–00:41</span> Outro Λ (36 frames)<br><br>
+            <span style="color:var(--muted)">ÁUDIO · voz 155–170 wpm · trilha −22 dB<br>ducking −10 dB (80 ms / 350 ms)<br>master −16 LUFS integrado · TP −1,5 dBTP</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 06 PERFIL -->
+  <section>
+    <div class="kicker">Perfil</div>
+    <h2><span class="n">06</span>Bio e destaques</h2>
+    <div class="ig">
+      <div class="top">
+        <div class="av"><svg width="54" height="45"><use href="#lam"/></svg></div>
+        <div class="stats"><div><b>0</b>posts</div><div><b>0</b>seguidores</div><div><b>0</b>seguindo</div></div>
+      </div>
+      <div class="name">ΛNNA.ai · IA, GPUs e Tech</div>
+      <div class="catg">Mídia/notícias</div>
+      <div class="bio">IA, GPUs e games sem hype.
+Toda notícia checada em 2+ fontes.
+Feita com IA · revisada por humano.
+Radar diário às 8h30 ↓</div>
+      <div class="hls"><div><i>RADAR</i>Radar</div><div><i>GPU</i>GPUs</div><div><i>LOCAL</i>IA local</div><div><i>GAME</i>Games</div><div><i>A–Z</i>Glossário</div></div>
+    </div>
+    <p class="cap" style="margin-top:14px">@ definitivo depende de disponibilidade — o Λ só é permitido no campo Nome.</p>
+  </section>
+
+  <footer>ΛNNA.ai · brand board v1.0 · gerado na Fase 1 · tokens: brand/tokens.json</footer>
+</div>
+</body>
+</html>
