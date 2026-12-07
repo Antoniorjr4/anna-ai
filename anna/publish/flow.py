@@ -275,6 +275,8 @@ def _notify(tg: Telegram, text: str) -> None:
 def handle_updates(tg: Telegram, conn) -> int:
     offset = int(kv_get(conn, "tg_offset", "0") or 0)
     updates = tg.updates(offset or None)
+    log.info("telegram: offset=%s recebidos=%s", offset or None,
+             [(u["update_id"], (u.get("callback_query") or {}).get("data") or "msg") for u in updates])
     for up in updates:
         kv_set(conn, "tg_offset", str(up["update_id"] + 1))  # confirma antes: um erro não repete a ação
         if not tg.is_owner(up):
@@ -677,6 +679,7 @@ def run_tick() -> dict:
         out: dict = {}
         if tg.configured:
             try:
+                out["bot"] = tg.call("getMe", {}).get("username")
                 out["updates"] = handle_updates(tg, conn)
             except TelegramError as exc:
                 out["telegram_error"] = str(exc)
