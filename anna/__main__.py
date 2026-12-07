@@ -118,7 +118,7 @@ def cmd_daily(a: argparse.Namespace) -> int:
     from .publish.flow import run_daily
 
     _setup_file_log("daily")
-    res = run_daily(a.date, skip_batch=a.skip_batch)
+    res = run_daily(a.date, skip_batch=a.skip_batch, force=a.force)
     _print(res)
     return 1 if res.get("errors") or "error" in res.get("batch", {}) else 0
 
@@ -266,7 +266,8 @@ def cmd_state(a: argparse.Namespace) -> int:
 
 
 SECRET_KEYS = ("CLAUDE_CODE_OAUTH_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_OWNER_CHAT_ID", "IG_ACCESS_TOKEN", "IG_USER_ID",
-               "META_APP_ID", "META_APP_SECRET", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PUBLIC_BASE_URL", "PEXELS_API_KEY")
+               "META_APP_ID", "META_APP_SECRET", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PUBLIC_BASE_URL", "PEXELS_API_KEY",
+               "TG_RELAY_URL", "RELAY_SECRET")
 
 
 def _gh() -> str:
@@ -296,6 +297,87 @@ def cmd_github_secrets(_: argparse.Namespace) -> int:
             return 1
         done.append(key)
     _print({"enviados_ao_github": done, "ainda_vazios_no_env": empty})
+    return 0
+
+
+def cmd_relay_setup(_: argparse.Namespace) -> int:
+    """Publica o relay na Cloudflare (relay/), liga o webhook do Telegram nele e envia os segredos ao GitHub.
+    Pré-requisitos: GH_DISPATCH_TOKEN no .env e `npx wrangler@3 login` feito uma vez."""
+    import os
+    import re
+    import secrets
+    import subprocess
+
+    import httpx
+    from dotenv import dotenv_values
+
+    from .publish.telegram import Telegram
+
+    relay_dir = settings.root / "relay"
+    npx = shutil.which("npx") or shutil.which("npx.cmd")
+    if not npx:
+        print("Node.js não encontrado (precisa do npx).")
+        return 1
+
+    def wr(*args: str, stdin: str | None = None, capture: bool = True) -> subprocess.CompletedProcess:
+        return subprocess.run([npx, "--yes", "wrangler@3", *args], cwd=relay_dir, input=stdin, text=True,
+                              capture_output=capture, encoding="utf-8", errors="replace")
+
+    env = dotenv_values(settings.root / ".env")
+    gh_token = (env.get("GH_DISPATCH_TOKEN") or "").strip()
+    if not gh_token:
+        print("Falta GH_DISPATCH_TOKEN. Rode: python -m anna set GH_DISPATCH_TOKEN")
+        return 1
+    who = wr("whoami")
+    if "You are logged in" not in who.stdout + who.stderr:
+        print("Cloudflare sem login. Rode uma vez (abre o navegador): cd relay; npx wrangler@3 login")
+        return 1
+
+    # 1) KV onde ficam os cliques
+    toml = relay_dir / "wrangler.toml"
+    conf = toml.read_text(encoding="utf-8")
+    if "PREENCHIDO_PELO_SETUP" in conf:
+        out = wr("kv", "namespace", "create", "UPDATES")
+        m = re.search(r'id\s*=\s*"([0-9a-f]{32})"', out.stdout + out.stderr)
+        if not m:  # já existe: procura na lista
+            lst = wr("kv", "namespace", "list")
+            m = re.search(r'"id":\s*"([0-9a-f]{32})",\s*"title":\s*"anna-relay-UPDATES"', lst.stdout)
+        if not m:
+            print("Não consegui criar o KV:", (out.stdout + out.stderr)[-500:])
+            return 1
+        toml.write_text(conf.replace("PREENCHIDO_PELO_SETUP", m.group(1)), encoding="utf-8")
+
+    # 2) publica e descobre a URL pública
+    dep = wr("deploy")
+    m = re.search(r"https://anna-relay\.[a-z0-9-]+\.workers\.dev", dep.stdout + dep.stderr)
+    if dep.returncode != 0 or not m:
+        print("Falha ao publicar o Worker:", (dep.stdout + dep.stderr)[-800:])
+        print("Se a mensagem fala em subdomínio workers.dev: abra dash.cloudflare.com → Workers & Pages uma vez "
+              "(isso cria o subdomínio) e rode este comando de novo.")
+        return 1
+    url = m.group(0)
+    # 3) segredos do Worker
+    relay_secret = (env.get("RELAY_SECRET") or "").strip() or secrets.token_urlsafe(32)
+    hook_secret = (env.get("TG_WEBHOOK_SECRET") or "").strip() or secrets.token_urlsafe(32)
+    for name, val in (("GH_TOKEN", gh_token), ("RELAY_SECRET", relay_secret), ("TG_WEBHOOK_SECRET", hook_secret)):
+        put = wr("secret", "put", name, stdin=val)
+        if put.returncode != 0:
+            print(f"Falha ao gravar {name} no Worker:", put.stderr[-300:])
+            return 1
+    _set_env("TG_RELAY_URL", url)
+    _set_env("RELAY_SECRET", relay_secret)
+    _set_env("TG_WEBHOOK_SECRET", hook_secret)
+    if httpx.get(f"{url}/health", timeout=20).status_code != 200:
+        print("O Worker não respondeu em", url)
+        return 1
+    # 4) GitHub primeiro (o ciclo precisa saber ler do relay), depois o webhook do Telegram
+    os.environ["TG_RELAY_URL"], os.environ["RELAY_SECRET"] = url, relay_secret
+    if cmd_github_secrets(argparse.Namespace()) != 0:
+        return 1
+    Telegram().call("setWebhook", {"url": f"{url}/tg", "secret_token": hook_secret,
+                                   "allowed_updates": ["message", "callback_query"]})
+    info = Telegram().call("getWebhookInfo", {})
+    _print({"relay": url, "webhook": info.get("url"), "pendentes": info.get("pending_update_count")})
     return 0
 
 
@@ -365,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
     dl = sub.add_parser("daily", help="Fase 4: lote do dia + render (warm-up) + revisão no Telegram")
     dl.add_argument("--date")
     dl.add_argument("--skip-batch", action="store_true", help="não gera roteiros; usa o lote já existente")
+    dl.add_argument("--force", action="store_true", help="refaz o lote mesmo se o do dia já foi feito")
     dl.set_defaults(fn=cmd_daily)
     rv = sub.add_parser("review", help="reenvia para revisão as peças de um lote já gerado")
     rv.add_argument("--date")
@@ -376,6 +459,8 @@ def main(argv: list[str] | None = None) -> int:
     st.add_argument("action", choices=("pull", "push"))
     st.set_defaults(fn=cmd_state)
     sub.add_parser("github-secrets", help="nuvem: copia os segredos do .env para o GitHub Secrets").set_defaults(fn=cmd_github_secrets)
+    sub.add_parser("relay-setup", help="publica o relay da Cloudflare e liga o webhook do Telegram").set_defaults(
+        fn=cmd_relay_setup)
     se = sub.add_parser("set", help="grava uma chave no .env sem mostrar o valor (ex.: anna set IG_ACCESS_TOKEN)")
     se.add_argument("key")
     se.set_defaults(fn=cmd_set)

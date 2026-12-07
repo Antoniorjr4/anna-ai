@@ -1,0 +1,16 @@
+name = "anna-relay"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+workers_dev = true
+
+[vars]
+GH_REPO = "Antoniorjr4/anna-ai"
+
+[triggers]
+# a cada 10 min: ciclo (o Worker ignora fora das 06:00–23:59 de Brasília); 08:30 UTC = 05:30 de Brasília: lote diário
+crons = ["*/10 * * * *", "30 8 * * *"]
+
+# preenchido por `python -m anna relay-setup`
+[[kv_namespaces]]
+binding = "UPDATES"
+id = "PREENCHIDO_PELO_SETUP"

@@ -240,13 +240,15 @@ def render_piece(piece: dict, media_dir: Path) -> None:
 
 
 # ------------------------------------------------------------------ daily
-def run_daily(batch_date: str | None = None, skip_batch: bool = False) -> dict:
+def run_daily(batch_date: str | None = None, skip_batch: bool = False, force: bool = False) -> dict:
     from ..pipeline import piece_stem, run_batch
 
     tg = Telegram()
     conn = connect()
     batch_date = batch_date or now_local().date().isoformat()
     summary: dict = {"batch_date": batch_date}
+    if not skip_batch and not force and kv_get(conn, "daily_done") == batch_date:
+        return {**summary, "skipped": "lote do dia já feito (use --force para refazer)"}
     if not skip_batch:
         res = run_batch(batch_date)
         summary["batch"] = {k: v for k, v in res.items() if k != "radar"}
@@ -284,6 +286,7 @@ def run_daily(batch_date: str | None = None, skip_batch: bool = False) -> dict:
     if digest:
         msg += ["", digest]
     _notify(tg, "\n".join(msg))
+    kv_set(conn, "daily_done", batch_date)
     return summary
 
 

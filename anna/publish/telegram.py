@@ -101,6 +101,15 @@ class Telegram:
 
     # -------- leitura
     def updates(self, offset: int | None, timeout: int = 0) -> list[dict]:
+        """Com o relay da Cloudflare (webhook), os cliques ficam guardados lá; sem ele, getUpdates direto."""
+        relay = os.getenv("TG_RELAY_URL", "").strip().rstrip("/")
+        if relay:
+            r = self.client.get(f"{relay}/updates", params={"offset": offset} if offset else None,
+                                headers={"Authorization": f"Bearer {os.getenv('RELAY_SECRET', '').strip()}"})
+            body = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+            if not body.get("ok"):
+                raise TelegramError(f"relay: HTTP {r.status_code} {r.text[:200]}")
+            return body["result"]
         return self.call("getUpdates", {"offset": offset, "timeout": timeout,
                                         "allowed_updates": ["message", "callback_query"]}, timeout=timeout + 30)
 

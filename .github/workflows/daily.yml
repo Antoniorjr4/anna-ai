@@ -1,9 +1,7 @@
-# agendamento: horários em UTC (Brasília = UTC−3)
 # Lote diário: radar → fact-check (2 fontes) → roteiros (Claude Max) → render → revisão no Telegram.
+# Disparado às 05:30 de Brasília pelo relay da Cloudflare (relay/).
 name: ANNA · Lote diário
 on:
-  schedule:
-    - cron: "30 8 * * *"        # 05:30 em Brasília (UTC−3)
   workflow_dispatch:
     inputs:
       date:
@@ -13,6 +11,10 @@ on:
         description: "Só renderizar/reenviar o lote já gerado"
         type: boolean
         default: false
+      force:
+        description: "Rodar mesmo se o lote do dia já foi feito"
+        type: boolean
+        default: false
 
 concurrency:
   group: anna-state             # um job por vez mexe no banco
@@ -20,7 +22,6 @@ concurrency:
 
 permissions:
   contents: read
-  actions: write                # mantém os agendamentos ativos (keepalive)
 
 jobs:
   daily:
@@ -34,6 +35,8 @@ jobs:
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}
+      TG_RELAY_URL: ${{ secrets.TG_RELAY_URL }}
+      RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
       IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
       META_APP_ID: ${{ secrets.META_APP_ID }}
@@ -57,6 +60,7 @@ jobs:
           args=""
           [ -n "${{ inputs.date }}" ] && args="$args --date ${{ inputs.date }}"
           [ "${{ inputs.skip_batch }}" = "true" ] && args="$args --skip-batch"
+          [ "${{ inputs.force }}" = "true" ] && args="$args --force"
           python -m anna daily $args
       - name: Salvar estado
         if: always()
@@ -68,9 +72,3 @@ jobs:
           name: logs-daily
           path: data/logs/
           retention-days: 7
-      - name: Manter agendamentos ativos (o GitHub desativa após 60 dias sem atividade)
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          for wf in daily.yml tick.yml; do gh api -X PUT "repos/${{ github.repository }}/actions/workflows/$wf/enable" || true; done

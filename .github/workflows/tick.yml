@@ -1,16 +1,9 @@
-# agendamento: horários em UTC (Brasília = UTC−3)
 # Ciclo: lê seus cliques no Telegram, refaz peças (Ajustar/Trocar pauta), publica no horário o que foi APROVADO,
 # expira o que passou do prazo, coleta métricas, renova o token e limpa o R2.
+# Disparado pelo relay da Cloudflare (relay/): a cada 10 min e na hora de cada clique no Telegram.
+# O agendamento nativo do GitHub não disparou em repositório novo; por isso não é usado.
 name: ANNA · Ciclo
 on:
-  schedule:
-    - cron: "*/10 9-23 * * *"   # a cada 10 min, 06:00–20:59 em Brasília
-    - cron: "*/10 0-2 * * *"    # 21:00–23:59 em Brasília
-    - cron: "10 11 * * *"       # 08:10 → espera até 08:30
-    - cron: "40 14 * * *"       # 11:40 → 12:00
-    - cron: "10 18 * * *"       # 15:10 → 15:30
-    - cron: "10 21 * * *"       # 18:10 → 18:30
-    - cron: "40 23 * * *"       # 20:40 → 21:00
   workflow_dispatch:
 
 concurrency:
@@ -29,10 +22,12 @@ jobs:
       PYTHONIOENCODING: utf-8
       IG_HANDLE: ${{ vars.IG_HANDLE || 'anna.ai.tech' }}
       ANNA_INLINE_WORKER: "1"
-      ANNA_EARLY_WAIT_S: "1500"
+      ANNA_EARLY_WAIT_S: "660"   # o disparo de 10 em 10 min cai até 10 min antes do horário
       CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_OWNER_CHAT_ID: ${{ secrets.TELEGRAM_OWNER_CHAT_ID }}
+      TG_RELAY_URL: ${{ secrets.TG_RELAY_URL }}
+      RELAY_SECRET: ${{ secrets.RELAY_SECRET }}
       IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
       IG_USER_ID: ${{ secrets.IG_USER_ID }}
       META_APP_ID: ${{ secrets.META_APP_ID }}
