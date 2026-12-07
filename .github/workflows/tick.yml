@@ -1,3 +1,4 @@
+# agendamento: horários em UTC (Brasília = UTC−3)
 # Ciclo: lê seus cliques no Telegram, refaz peças (Ajustar/Trocar pauta), publica no horário o que foi APROVADO,
 # expira o que passou do prazo, coleta métricas, renova o token e limpa o R2.
 name: ANNA · Ciclo

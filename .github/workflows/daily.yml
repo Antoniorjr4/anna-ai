@@ -1,3 +1,4 @@
+# agendamento: horários em UTC (Brasília = UTC−3)
 # Lote diário: radar → fact-check (2 fontes) → roteiros (Claude Max) → render → revisão no Telegram.
 name: ANNA · Lote diário
 on:
