@@ -1,0 +1,55 @@
+# Diagnóstico: renderiza de novo uma peça do caderno de TESTE no ambiente da nuvem e guarda vídeo + logs por 1 dia.
+name: ANNA · Diagnóstico de render
+on:
+  workflow_dispatch:
+    inputs:
+      publication_id:
+        description: "id da peça no caderno de teste"
+        required: true
+        default: "5"
+
+concurrency:
+  group: anna-state
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PYTHONIOENCODING: utf-8
+      ANNA_DRY_RUN: "1"
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_PUBLIC_BASE_URL: ${{ secrets.R2_PUBLIC_BASE_URL }}
+      R2_STATE_BUCKET: anna-state
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: python -m anna state pull
+      - name: render
+        run: |
+          python - <<'PY'
+          import json, sqlite3
+          from pathlib import Path
+          from anna.config import settings
+          c = sqlite3.connect(settings.db_path)
+          pj = c.execute("select piece_json from publications where id=?", (${{ inputs.publication_id }},)).fetchone()[0]
+          d = settings.output_dir / "debug" / "pecas"; d.mkdir(parents=True, exist_ok=True)
+          (d / "peca.json").write_text(pj, encoding="utf-8")
+          PY
+          python -m anna render --date debug
+          ffmpeg -version | head -1
+          ffprobe -v error -count_frames -show_entries stream=codec_type,duration,nb_read_frames,nb_frames -of compact output/debug/midia/peca/reel.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: debug-render
+          retention-days: 1
+          path: |
+            output/debug/midia/
+            data/logs/
