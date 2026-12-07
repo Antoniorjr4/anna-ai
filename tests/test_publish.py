@@ -269,3 +269,23 @@ def test_host_follows_token_format(monkeypatch):
     assert host_for("IGAAxyz") == "graph.instagram.com"
     assert host_for("") == "graph.instagram.com"
     assert Instagram(token="EAAg1", user_id="1").host == "graph.facebook.com"
+
+
+def test_manual_kit_rerenders_when_media_is_gone(env, monkeypatch):
+    conn, pid, _ = env
+    import shutil
+    from pathlib import Path
+    pub = conn.execute("SELECT * FROM publications WHERE id=?", (pid,)).fetchone()
+    shutil.rmtree(pub["media_dir"])  # máquina nova da nuvem: nada no disco e nada no R2
+    rendered = []
+
+    def fake_render(piece, d):
+        rendered.append(d)
+        d.mkdir(parents=True, exist_ok=True)
+        names = ["reel.mp4", "cover.jpg"] if pub["kind"] == "reel" else ["slide_01.jpg", "slide_02.jpg"]
+        for n in names:
+            (d / n).write_bytes(b"x")
+
+    monkeypatch.setattr(flow, "render_piece", fake_render)
+    files, _ = flow.local_media(pub)
+    assert rendered and all(f.exists() for f in files)

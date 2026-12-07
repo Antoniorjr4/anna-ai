@@ -21,6 +21,8 @@ from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+import httpx
+
 from ..config import settings
 from ..db import connect, kv_get, kv_set, log_transition, utcnow
 from ..editorial.formats import GRADE
@@ -88,6 +90,29 @@ def media_files(pub) -> tuple[list[Path], Path | None]:
     return sorted(d.glob("slide_*.jpg")), None
 
 
+def local_media(pub) -> tuple[list[Path], Path | None]:
+    """Garante os arquivos da peça no disco desta máquina. Na nuvem cada execução começa vazia: baixa a cópia do R2
+    e, se não houver cópia, renderiza de novo a partir do roteiro guardado no banco."""
+    files, cover = media_files(pub)
+    if files and all(f.exists() for f in files):
+        return files, cover
+    staged = json.loads(pub["media_urls"]) if pub["media_urls"] else None
+    if staged and staged.get("files"):
+        d = Path(pub["media_dir"])
+        d.mkdir(parents=True, exist_ok=True)
+        with httpx.Client(timeout=120, follow_redirects=True) as http:
+            for url in staged["files"] + ([staged["cover"]] if staged.get("cover") else []):
+                r = http.get(url)
+                r.raise_for_status()
+                (d / url.rsplit("/", 1)[-1]).write_bytes(r.content)
+    else:
+        render_piece(load_piece(pub), Path(pub["media_dir"]))
+    files, cover = media_files(pub)
+    if not files or not all(f.exists() for f in files):
+        raise RuntimeError(f"mídia da peça {pub['id']} indisponível")
+    return files, cover
+
+
 def load_piece(pub) -> dict:
     if pub["piece_json"]:  # na nuvem o arquivo some entre execuções; o banco guarda a peça
         return json.loads(pub["piece_json"])
@@ -126,7 +151,7 @@ def stage_media(conn, pid: int, r2: R2 | None = None) -> bool:
     """Sobe a mídia para o R2 já na revisão, com prefixo aleatório (não adivinhável). Na nuvem, o job que publica
     roda em outra máquina e só precisa das URLs. Sem R2 configurado (modo local), sobe na hora de publicar."""
     r2 = r2 or R2()
-    if dry_run() or not r2.configured:
+    if not r2.configured:  # também em modo teste: na nuvem é o único lugar onde a mídia sobrevive entre execuções
         return False
     pub = conn.execute("SELECT * FROM publications WHERE id=?", (pid,)).fetchone()
     files, cover = media_files(pub)
@@ -315,8 +340,8 @@ def _on_click(tg: Telegram, conn, cq: dict) -> None:
     tg.edit_buttons(msg_id, None)
     if action == "a":
         if manual_first_pending(conn):
-            set_status(conn, pid, "manual_pending", actor="editor", approved_at=utcnow())
             tg.answer(cq["id"], "Aprovada — primeira postagem é manual")
+            set_status(conn, pid, "manual_pending", actor="editor", approved_at=utcnow())
             _send_manual_kit(tg, pub)
             return
         set_status(conn, pid, "approved", actor="editor", approved_at=utcnow())
@@ -344,9 +369,13 @@ def _on_click(tg: Telegram, conn, cq: dict) -> None:
 
 
 def _send_manual_kit(tg: Telegram, pub) -> None:
-    files, cover = media_files(pub)
     tg.send_text("📲 Primeira peça da conta: publique MANUALMENTE pelo app do Instagram (recomendação de segurança do "
-                 "warm-up). Abaixo vão os arquivos originais e a legenda para copiar.")
+                 "warm-up). Separando os arquivos originais e a legenda para copiar…")
+    try:
+        files, cover = local_media(pub)
+    except Exception as exc:
+        tg.send_text(f"⚠️ Não consegui preparar os arquivos ({str(exc)[:200]}). Mande /kit para tentar de novo.")
+        raise
     for f in files + ([cover] if cover and cover.exists() else []):
         tg.send_document(f)
     tg.send_text(pub["caption"])
@@ -367,7 +396,8 @@ def _on_text(tg: Telegram, conn, msg: dict) -> None:
     cmd = text.split()[0].lower().split("@")[0]
     if cmd in ("/start", "/ajuda", "/help"):
         tg.send_text("Λ ΛNNA.ai — comandos:\n/status — peças de hoje e de amanhã\n/pausar — suspende as publicações\n"
-                     "/retomar — volta a publicar\n/metricas — desempenho recente\n\nNas peças, use os botões "
+                     "/retomar — volta a publicar\n/metricas — desempenho recente\n"
+                     "/kit — reenvia os arquivos da postagem manual\n\nNas peças, use os botões "
                      "✅ Aprovar · ✏️ Ajustar · 🔄 Trocar pauta · ❌ Descartar.")
     elif cmd == "/status":
         tg.send_text(status_text(conn))
@@ -379,6 +409,12 @@ def _on_text(tg: Telegram, conn, msg: dict) -> None:
         tg.send_text("▶️ Publicações retomadas.")
     elif cmd in ("/metricas", "/métricas"):
         tg.send_text(metrics_digest(conn, days=7) or "Ainda não há métricas (saem 24 h após cada publicação).")
+    elif cmd == "/kit":
+        pend = conn.execute("SELECT * FROM publications WHERE status='manual_pending' ORDER BY id DESC LIMIT 1").fetchone()
+        if pend:
+            _send_manual_kit(tg, pend)
+        else:
+            tg.send_text("Nenhuma peça aguardando postagem manual.")
     else:
         tg.send_text("Não entendi. Use /ajuda.")
 
