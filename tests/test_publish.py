@@ -101,14 +101,18 @@ def _click(data: str, uid: int = 1) -> dict:
     return {"update_id": uid, "callback_query": {"id": "cb", "data": data, "message": {"message_id": 5, "chat": {"id": 42}}}}
 
 
+def _cb(conn, action: str, pid: int) -> str:
+    return flow.cb_data(action, conn.execute("SELECT * FROM publications WHERE id=?", (pid,)).fetchone())
+
+
 # ------------------------------------------------------------------ testes
 def test_first_approval_goes_manual_then_auto(env):
     conn, pid, _ = env
-    tg = FakeTG([_click(f"a:{pid}")])
+    tg = FakeTG([_click(_cb(conn, "a", pid))])
     flow.handle_updates(tg, conn)
     assert conn.execute("SELECT status FROM publications WHERE id=?", (pid,)).fetchone()["status"] == "manual_pending"
     assert any(m == "sendDocument" for m, _ in tg.sent)          # arquivos originais para postar à mão
-    tg2 = FakeTG([_click(f"m:{pid}", 2)])
+    tg2 = FakeTG([_click(_cb(conn, "m", pid), 2)])
     flow.handle_updates(tg2, conn)
     assert kv_get(conn, "first_manual_done") == "1"
     assert conn.execute("SELECT status FROM publications WHERE id=?", (pid,)).fetchone()["status"] == "manual_done"
@@ -116,7 +120,7 @@ def test_first_approval_goes_manual_then_auto(env):
 
 def test_stranger_is_ignored(env):
     conn, pid, _ = env
-    up = _click(f"a:{pid}")
+    up = _click(_cb(conn, "a", pid))
     up["callback_query"]["message"]["chat"]["id"] = 999
     flow.handle_updates(FakeTG([up]), conn)
     assert conn.execute("SELECT status FROM publications WHERE id=?", (pid,)).fetchone()["status"] == "review"
@@ -126,7 +130,7 @@ def test_adjust_collects_feedback_and_queues_job(env, monkeypatch):
     conn, pid, _ = env
     spawned = []
     monkeypatch.setattr(flow, "spawn_worker", lambda: spawned.append(1))
-    tg = FakeTG([_click(f"j:{pid}"), {"update_id": 2, "message": {"text": "gancho mais forte", "chat": {"id": 42}}}])
+    tg = FakeTG([_click(_cb(conn, "j", pid)), {"update_id": 2, "message": {"text": "gancho mais forte", "chat": {"id": 42}}}])
     flow.handle_updates(tg, conn)
     row = conn.execute("SELECT status, feedback FROM publications WHERE id=?", (pid,)).fetchone()
     assert row["status"] == "regenerating" and row["feedback"] == "gancho mais forte"
@@ -245,7 +249,7 @@ def test_media_staged_at_review_and_released_on_discard(env, monkeypatch):
     row = conn.execute("SELECT media_urls, r2_keys FROM publications WHERE id=?", (pid,)).fetchone()
     urls = json.loads(row["media_urls"])["files"]
     assert len(urls) == 3 and all(u.startswith("https://pub.example.r2.dev/") for u in urls) and len(s3.objects) == 3
-    flow.handle_updates(FakeTG([_click(f"d:{pid}")]), conn)
+    flow.handle_updates(FakeTG([_click(_cb(conn, "d", pid))]), conn)
     assert s3.objects == {} and conn.execute("SELECT r2_keys FROM publications WHERE id=?", (pid,)).fetchone()["r2_keys"] == "[]"
 
 
@@ -289,3 +293,10 @@ def test_manual_kit_rerenders_when_media_is_gone(env, monkeypatch):
     monkeypatch.setattr(flow, "render_piece", fake_render)
     files, _ = flow.local_media(pub)
     assert rendered and all(f.exists() for f in files)
+
+
+def test_old_button_from_other_notebook_is_ignored(env):
+    conn, pid, _ = env
+    tg = FakeTG([_click(f"a:{pid}"), _click(f"a:{pid}:deadbeef", 2)])
+    flow.handle_updates(tg, conn)
+    assert conn.execute("SELECT status FROM publications WHERE id=?", (pid,)).fetchone()["status"] == "review"

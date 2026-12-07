@@ -58,8 +58,20 @@ def slot_datetime(batch_date: str, slot: str) -> datetime:
     return datetime.fromisoformat(batch_date).replace(hour=h, minute=m, tzinfo=settings.tz)
 
 
-def buttons(pid: int) -> list[list[tuple[str, str]]]:
-    return [[("✅ Aprovar", f"a:{pid}"), ("✏️ Ajustar", f"j:{pid}")], [("🔄 Trocar pauta", f"t:{pid}"), ("❌ Descartar", f"d:{pid}")]]
+def cb_token(pub) -> str:
+    """Assina o botão com a peça (data + horário + id). Botão de outra peça com o mesmo número (por exemplo, do modo
+    teste, cujo banco é outro) não vale."""
+    import hashlib
+    return hashlib.sha1(f"{pub['batch_date']}|{pub['slot']}|{pub['id']}".encode()).hexdigest()[:8]
+
+
+def cb_data(action: str, pub) -> str:
+    return f"{action}:{pub['id']}:{cb_token(pub)}"
+
+
+def buttons(pub) -> list[list[tuple[str, str]]]:
+    return [[("✅ Aprovar", cb_data("a", pub)), ("✏️ Ajustar", cb_data("j", pub))],
+            [("🔄 Trocar pauta", cb_data("t", pub)), ("❌ Descartar", cb_data("d", pub))]]
 
 
 # ------------------------------------------------------------------ travas (sem dependências; à prova de travamento)
@@ -222,7 +234,7 @@ def send_review(tg: Telegram, conn, pid: int) -> None:
             ids.append(tg.send_photo(cover, "Capa do Reel"))
     else:
         ids += tg.send_album(files, head)
-    ids.append(tg.send_text(review_text(pub, piece), buttons(pid)))
+    ids.append(tg.send_text(review_text(pub, piece), buttons(pub)))
     set_status(conn, pid, "review", tg_message_ids=json.dumps(ids))
 
 
@@ -322,12 +334,13 @@ def handle_updates(tg: Telegram, conn) -> int:
 
 
 def _on_click(tg: Telegram, conn, cq: dict) -> None:
-    action, _, raw = (cq.get("data") or "").partition(":")
-    pid = int(raw or 0)
+    action, _, rest = (cq.get("data") or "").partition(":")
+    raw, _, tok = rest.partition(":")
+    pid = int(raw) if raw.isdigit() else 0
     pub = conn.execute("SELECT * FROM publications WHERE id=?", (pid,)).fetchone()
     msg_id = (cq.get("message") or {}).get("message_id")
-    if not pub:
-        tg.answer(cq["id"], "Peça não encontrada")
+    if not pub or tok != cb_token(pub):
+        tg.answer(cq["id"], "Botão antigo: use a mensagem mais recente dessa peça")
         return
     label = f"{pub['slot']} ({datetime.fromisoformat(pub['scheduled_at']):%d/%m})"
     if action == "m" and pub["status"] == "manual_pending":
@@ -382,7 +395,7 @@ def _send_manual_kit(tg: Telegram, pub) -> None:
     for f in files + ([cover] if cover and cover.exists() else []):
         tg.send_document(f)
     tg.send_text(pub["caption"])
-    tg.send_text("Depois de postar, toque no botão:", [[("✅ Já publiquei", f"m:{pub['id']}")]])
+    tg.send_text("Depois de postar, toque no botão:", [[("✅ Já publiquei", cb_data("m", pub))]])
 
 
 def _on_text(tg: Telegram, conn, msg: dict) -> None:
@@ -496,7 +509,7 @@ def run_worker() -> int:
                 if tg.configured:
                     try:
                         tg.send_text(review_text(conn.execute("SELECT * FROM publications WHERE id=?", (pub["id"],)).fetchone(),
-                                                 load_piece(pub)), buttons(pub["id"]))
+                                                 load_piece(pub)), buttons(pub))
                     except Exception:
                         log.exception("reenvio da revisão falhou")
         conn.close()
@@ -688,6 +701,13 @@ def maintain(tg: Telegram, conn) -> None:
     last = kv_get(conn, "ig_token_refreshed_at")
     if ig.configured and not dry_run() and (not last or datetime.now(timezone.utc) - datetime.fromisoformat(last) > timedelta(days=7)):
         try:
+            never_expires = ig.host == "graph.facebook.com" and ig.token_expiry().get("expira_em") == 0
+        except Exception:
+            never_expires = False
+        try:
+            if never_expires:  # trocar um token que não expira por um de 60 dias só pioraria
+                kv_set(conn, "ig_token_refreshed_at", utcnow())
+                return _sweep_r2(conn)
             token, expires = ig.refresh_token()
             kv_set(conn, "ig_token", token)
             kv_set(conn, "ig_token_refreshed_at", utcnow())
@@ -696,6 +716,10 @@ def maintain(tg: Telegram, conn) -> None:
             if kv_get(conn, "warned_token_day") != date.today().isoformat():
                 kv_set(conn, "warned_token_day", date.today().isoformat())
                 _notify(tg, f"⚠️ Não consegui renovar o token do Instagram: {exc}. Se ele vencer, gere outro (docs/05-setup-fase4.md).")
+    _sweep_r2(conn)
+
+
+def _sweep_r2(conn) -> None:
     r2 = R2()
     last_sweep = kv_get(conn, "r2_sweep_at")
     if r2.configured and not dry_run() and (not last_sweep or datetime.now(timezone.utc) - datetime.fromisoformat(last_sweep) > timedelta(hours=24)):

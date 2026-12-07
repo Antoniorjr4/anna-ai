@@ -18,8 +18,12 @@ class TelegramError(RuntimeError):
 
 
 class Telegram:
-    def __init__(self, token: str | None = None, chat_id: str | None = None, transport: httpx.BaseTransport | None = None):
+    def __init__(self, token: str | None = None, chat_id: str | None = None, transport: httpx.BaseTransport | None = None,
+                 relay: str | None = None):
         self.token = token if token is not None else os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+        # relay da Cloudflare (webhook): só vale para o bot configurado pelo ambiente, nunca para um token passado à mão
+        self.relay = (relay if relay is not None else
+                      (os.getenv("TG_RELAY_URL", "") if token is None else "")).strip().rstrip("/")
         self.chat_id = chat_id if chat_id is not None else os.getenv("TELEGRAM_OWNER_CHAT_ID", "").strip()
         self.client = httpx.Client(timeout=httpx.Timeout(60, connect=15), transport=transport)
 
@@ -102,7 +106,7 @@ class Telegram:
     # -------- leitura
     def updates(self, offset: int | None, timeout: int = 0) -> list[dict]:
         """Com o relay da Cloudflare (webhook), os cliques ficam guardados lá; sem ele, getUpdates direto."""
-        relay = os.getenv("TG_RELAY_URL", "").strip().rstrip("/")
+        relay = self.relay
         if relay:
             r = self.client.get(f"{relay}/updates", params={"offset": offset} if offset else None,
                                 headers={"Authorization": f"Bearer {os.getenv('RELAY_SECRET', '').strip()}"})
