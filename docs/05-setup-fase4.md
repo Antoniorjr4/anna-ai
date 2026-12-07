@@ -66,6 +66,8 @@ Isso permite que o GitHub use a **sua assinatura Max**, sem API paga.
    - entre com @anna.ai.tech;
    - autorize as permissões de publicação, conteúdo e insights;
    - clique em **Gerar token**.
+   - O token certo começa com **`IGAA`**. Se começar com `EAA`, ele veio do Facebook (Graph API Explorer ou login do Facebook) e não funciona aqui.
+   - O **IG_USER_ID** aparece ao lado da conta nessa mesma tela (só números).
 5. Grave os dois valores:
 
    ```powershell
