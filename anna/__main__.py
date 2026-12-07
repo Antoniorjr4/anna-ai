@@ -245,19 +245,23 @@ def cmd_state(a: argparse.Namespace) -> int:
     if bucket == (os.getenv("R2_BUCKET", "anna-media").strip() or "anna-media"):
         print("R2_STATE_BUCKET não pode ser o bucket público de mídia (o banco tem o token renovado do Instagram).")
         return 1
+    from .publish.flow import dry_run
+
+    # modo teste tem caderno próprio: não inicia o warm-up real nem conta como "primeira peça publicada"
+    name = "anna-teste" if dry_run() else "anna"
     r2, db = R2(bucket=bucket), settings.db_path
     if a.action == "pull":
         for suffix in ("-wal", "-shm"):
             db.with_name(db.name + suffix).unlink(missing_ok=True)
-        found = r2.download("state/anna.db", db)
-        _print({"state": "baixado" if found else "primeira execução: banco novo", "bucket": bucket})
+        found = r2.download(f"state/{name}.db", db)
+        _print({"state": "baixado" if found else "primeira execução: banco novo", "bucket": bucket, "caderno": name})
     else:
         conn = connect()
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         conn.close()
-        r2.put_private(db, "state/anna.db")
-        r2.put_private(db, f"state/backup/anna-{date.today():%d}.db")  # 31 cópias rotativas
-        _print({"state": "enviado", "bucket": bucket, "kb": round(db.stat().st_size / 1024)})
+        r2.put_private(db, f"state/{name}.db")
+        r2.put_private(db, f"state/backup/{name}-{date.today():%d}.db")  # 31 cópias rotativas
+        _print({"state": "enviado", "bucket": bucket, "caderno": name, "kb": round(db.stat().st_size / 1024)})
     return 0
 
 
