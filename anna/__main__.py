@@ -196,8 +196,18 @@ def cmd_ig_check(_: argparse.Namespace) -> int:
     out: dict = {"instagram_configurado": ig.configured, "r2_configurado": R2().configured}
     if ig.configured:
         try:
+            out["endereco_api"] = ig.host
             out["conta"] = ig.me()
             out["cota_24h"] = "{}/{}".format(*ig.publishing_quota())
+            if ig.host == "graph.facebook.com":
+                exp = ig.token_expiry()
+                if not exp:
+                    out["renovacao_token"] = "falta META_APP_ID e META_APP_SECRET (veja docs/05-setup-fase4.md)"
+                else:
+                    from datetime import datetime
+                    out["token_expira"] = (datetime.fromtimestamp(exp["expira_em"]).strftime("%d/%m/%Y")
+                                           if exp["expira_em"] else "não expira")
+                    out["renovacao_token"] = "automática, toda semana"
         except Exception as exc:
             out["erro_instagram"] = str(exc)
             out["diagnostico_token"] = _token_shape(ig.token)
@@ -216,7 +226,7 @@ def _token_shape(token: str) -> dict:
     if token.startswith("IGAA") or token.startswith("IGQ"):
         kind = "Instagram (correto para esta API)"
     elif token.startswith("EAA"):
-        kind = "Facebook/Página: ERRADO, gere o token na tela 'API com login do Instagram'"
+        kind = "Facebook (usa graph.facebook.com)"
     else:
         kind = "desconhecido: não parece um token da Meta (copiou o App Secret ou outro campo?)"
     odd = sorted({"espaço" if c.isspace() else repr(c) for c in token if not (c.isalnum() or c in "-_")})
@@ -252,7 +262,7 @@ def cmd_state(a: argparse.Namespace) -> int:
 
 
 SECRET_KEYS = ("CLAUDE_CODE_OAUTH_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_OWNER_CHAT_ID", "IG_ACCESS_TOKEN", "IG_USER_ID",
-               "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PUBLIC_BASE_URL", "PEXELS_API_KEY")
+               "META_APP_ID", "META_APP_SECRET", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_PUBLIC_BASE_URL", "PEXELS_API_KEY")
 
 
 def _gh() -> str:

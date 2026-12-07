@@ -260,3 +260,12 @@ def test_publish_uses_staged_urls_without_local_files(env, monkeypatch):
     flow.publish_one(conn, conn.execute("SELECT * FROM publications WHERE id=?", (pid,)).fetchone(), ig, R2(client=s3))
     assert conn.execute("SELECT status FROM publications WHERE id=?", (pid,)).fetchone()["status"] == "published"
     assert s3.objects == {}
+
+
+def test_host_follows_token_format(monkeypatch):
+    from anna.publish.instagram import Instagram, host_for
+    monkeypatch.delenv("IG_API_HOST", raising=False)
+    assert host_for("EAAgxyz") == "graph.facebook.com"
+    assert host_for("IGAAxyz") == "graph.instagram.com"
+    assert host_for("") == "graph.instagram.com"
+    assert Instagram(token="EAAg1", user_id="1").host == "graph.facebook.com"

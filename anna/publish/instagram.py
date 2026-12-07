@@ -1,7 +1,7 @@
 """Instagram Graph API oficial (gratuita): container → status FINISHED → media_publish, insights e renovação do token.
 
-Usa o fluxo "Instagram API com login do Instagram" (host graph.instagram.com), que dispensa servidor próprio.
-Para o fluxo antigo via Página do Facebook, defina IG_API_HOST=graph.facebook.com."""
+Aceita os dois formatos de token que o painel da Meta entrega: IGAA… (graph.instagram.com) e EAA… (graph.facebook.com).
+O endereço é escolhido pelo próprio token (host_for)."""
 from __future__ import annotations
 
 import logging
@@ -23,12 +23,22 @@ class GraphError(RuntimeError):
         self.code, self.transient = code, transient
 
 
+def host_for(token: str) -> str:
+    """O painel da Meta pode entregar token do Instagram (IGAA…/IGQ…, host graph.instagram.com) ou do Facebook
+    (EAA…, host graph.facebook.com). O endereço sai do próprio token; IG_API_HOST só vale para token de outro formato."""
+    if token.startswith("EAA"):
+        return "graph.facebook.com"
+    if token.startswith("IG"):
+        return "graph.instagram.com"
+    return os.getenv("IG_API_HOST", "graph.instagram.com").strip() or "graph.instagram.com"
+
+
 class Instagram:
     def __init__(self, token: str | None = None, user_id: str | None = None, transport: httpx.BaseTransport | None = None,
                  sleep: Callable[[float], None] = time.sleep):
-        self.host = os.getenv("IG_API_HOST", "graph.instagram.com").strip() or "graph.instagram.com"
         self.version = os.getenv("IG_API_VERSION", "v23.0").strip() or "v23.0"
         self.token = token if token is not None else os.getenv("IG_ACCESS_TOKEN", "").strip()
+        self.host = host_for(self.token)
         self.user_id = user_id if user_id is not None else os.getenv("IG_USER_ID", "").strip()
         self.client = httpx.Client(timeout=httpx.Timeout(60, connect=15), transport=transport)
         self.sleep = sleep
@@ -129,11 +139,23 @@ class Instagram:
         if self.host == "graph.instagram.com":
             r = self._req("GET", "https://graph.instagram.com/refresh_access_token", grant_type="ig_refresh_token")
         else:
+            app_id, secret = os.getenv("META_APP_ID", "").strip(), os.getenv("META_APP_SECRET", "").strip()
+            if not (app_id and secret):
+                raise GraphError("token do Facebook (EAA…) só renova com META_APP_ID e META_APP_SECRET no cofre")
             r = self._req("GET", "oauth/access_token", grant_type="fb_exchange_token",
-                          client_id=os.getenv("META_APP_ID", ""), client_secret=os.getenv("META_APP_SECRET", ""),
-                          fb_exchange_token=self.token)
+                          client_id=app_id, client_secret=secret, fb_exchange_token=self.token)
         return r["access_token"], int(r.get("expires_in", 5_184_000))
 
+    def token_expiry(self) -> dict:
+        """Validade do token (só para token do Facebook, que exige o app token = META_APP_ID|META_APP_SECRET)."""
+        app_id, secret = os.getenv("META_APP_ID", "").strip(), os.getenv("META_APP_SECRET", "").strip()
+        if self.host != "graph.facebook.com" or not (app_id and secret):
+            return {}
+        d = self.client.get(f"{self.base}/debug_token", params={"input_token": self.token,
+                                                                "access_token": f"{app_id}|{secret}"}).json().get("data", {})
+        return {"valido": d.get("is_valid"), "expira_em": d.get("expires_at") or 0}
+
     def me(self) -> dict:
-        return self._req("GET", "me", fields="user_id,username,account_type,media_count" if self.host == "graph.instagram.com"
-                         else "id,name")
+        if self.host == "graph.instagram.com":
+            return self._req("GET", "me", fields="user_id,username,account_type,media_count")
+        return self._req("GET", self.user_id, fields="id,username,media_count")

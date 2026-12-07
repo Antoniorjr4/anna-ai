@@ -66,8 +66,17 @@ Isso permite que o GitHub use a **sua assinatura Max**, sem API paga.
    - entre com @anna.ai.tech;
    - autorize as permissões de publicação, conteúdo e insights;
    - clique em **Gerar token**.
-   - O token certo começa com **`IGAA`**. Se começar com `EAA`, ele veio do Facebook (Graph API Explorer ou login do Facebook) e não funciona aqui.
-   - O **IG_USER_ID** aparece ao lado da conta nessa mesma tela (só números).
+   - O token pode começar com `IGAA` ou `EAA`. Os dois funcionam: o sistema escolhe o endereço da Meta pelo formato.
+   - O **IG_USER_ID** aparece abaixo do nome da conta nessa mesma tela (só números).
+   - **Se o token começar com `EAA`:** grave também o ID e a chave secreta do app, em **Configurações do app → Básico** ("ID do app" e "Chave secreta do app", clique em Mostrar). Sem eles, o token não renova sozinho.
+
+     ```powershell
+     .\.venv\Scripts\python -m anna set META_APP_ID
+     ```
+
+     ```powershell
+     .\.venv\Scripts\python -m anna set META_APP_SECRET
+     ```
 5. Grave os dois valores:
 
    ```powershell
