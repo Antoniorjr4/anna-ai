@@ -190,3 +190,15 @@ def test_tighten_shortens_pauses(tmp_path):
     words = [Word("a", 0.5, 1.0), Word("b", 2.0, 2.5), Word("c", 2.55, 3.0)]
     dur, new = tighten(src, words, tmp_path / "t.wav")
     assert dur < 2.0 and new[0].start < 0.1 and abs((new[2].start - new[1].start) - 0.55) < 1e-6
+
+
+def test_voice_guide_is_removed_and_caption_keeps_spelling():
+    from anna.media import tts
+
+    text = "A ΛNNA testou no Geekbench. É o GPT-6.3 no I/O."
+    said = tts.add_guide(tts.spoken_text(text))
+    assert said.count(tts.GUIDE) == 2 and "Anna testou no Geek Bench" in said
+    toks = said.replace("GPT-6.3", "GPT-6 . 3").replace("I/O", "I O").split()
+    words = [tts.Word(t.rstrip(".,:") or t, i, i + 0.5) for i, t in enumerate(toks)]
+    out = tts.join_split(tts.restore_written(tts.drop_guide(words), text), text)
+    assert [w.text for w in out] == ["A", "ΛNNA", "testou", "no", "Geekbench", "É", "o", "GPT-6.3", "no", "I/O"]

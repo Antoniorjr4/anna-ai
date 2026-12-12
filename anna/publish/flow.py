@@ -58,6 +58,11 @@ def slot_datetime(batch_date: str, slot: str) -> datetime:
     return datetime.fromisoformat(batch_date).replace(hour=h, minute=m, tzinfo=settings.tz)
 
 
+def hhmm(pub) -> str:
+    """Horário real de publicação (a peça extra pode sair fora do horário do slot)."""
+    return f"{datetime.fromisoformat(pub['scheduled_at']):%H:%M}"
+
+
 def cb_token(pub) -> str:
     """Assina o botão com a peça (data + horário + id). Botão de outra peça com o mesmo número (por exemplo, do modo
     teste, cujo banco é outro) não vale."""
@@ -227,7 +232,7 @@ def send_review(tg: Telegram, conn, pid: int) -> None:
     piece = load_piece(pub)
     files, cover = media_files(pub)
     ids: list[int] = []
-    head = f"{pub['slot']} · {piece.get('label', '')}"
+    head = f"{hhmm(pub)} · {piece.get('label', '')}"
     if pub["kind"] == "reel":
         ids.append(tg.send_video(files[0], head))
         if cover and cover.exists():
@@ -342,7 +347,7 @@ def _on_click(tg: Telegram, conn, cq: dict) -> None:
     if not pub or tok != cb_token(pub):
         tg.answer(cq["id"], "Botão antigo: use a mensagem mais recente dessa peça")
         return
-    label = f"{pub['slot']} ({datetime.fromisoformat(pub['scheduled_at']):%d/%m})"
+    label = f"{hhmm(pub)} ({datetime.fromisoformat(pub['scheduled_at']):%d/%m})"
     if action == "m" and pub["status"] == "manual_pending":
         kv_set(conn, "first_manual_done", "1")
         set_status(conn, pid, "manual_done", actor="editor")
@@ -413,7 +418,7 @@ def _on_text(tg: Telegram, conn, msg: dict) -> None:
     if cmd in ("/start", "/ajuda", "/help"):
         tg.send_text("Λ ΛNNA.ai — comandos:\n/status — peças de hoje e de amanhã\n/pausar — suspende as publicações\n"
                      "/retomar — volta a publicar\n/metricas — desempenho recente\n"
-                     "/kit — reenvia os arquivos da postagem manual\n\nNas peças, use os botões "
+                     "/extra — mais um vídeo hoje (ou /extra 15:00 para escolher a hora)\n/kit — reenvia os arquivos da postagem manual\n\nNas peças, use os botões "
                      "✅ Aprovar · ✏️ Ajustar · 🔄 Trocar pauta · ❌ Descartar.")
     elif cmd == "/status":
         tg.send_text(status_text(conn))
@@ -431,8 +436,42 @@ def _on_text(tg: Telegram, conn, msg: dict) -> None:
             _send_manual_kit(tg, pend)
         else:
             tg.send_text("Nenhuma peça aguardando postagem manual.")
+    elif cmd == "/extra":
+        args = text.split()[1:]
+        tg.send_text(request_extra(conn, at=args[0] if args else None))
+        spawn_worker()
     else:
         tg.send_text("Não entendi. Use /ajuda.")
+
+
+# ------------------------------------------------------------------ peça extra (pedido explícito do dono, acima do teto)
+EXTRA_LEAD = timedelta(minutes=40)  # tempo para renderizar, revisar e aprovar
+
+
+def request_extra(conn, slot: str | None = None, at: str | None = None) -> str:
+    """Libera mais uma peça já roteirizada hoje que ficou fora do teto do warm-up (vídeos primeiro) e a põe na fila
+    de render. Ela passa pela revisão normal: só publica com ✅ Aprovar. Devolve o texto de resposta."""
+    today = now_local().date().isoformat()
+    rows = conn.execute("SELECT * FROM publications WHERE batch_date=? AND status='skipped_warmup' ORDER BY kind='reel' DESC, slot",
+                        (today,)).fetchall()
+    if slot:
+        rows = [r for r in rows if r["slot"] == slot]
+    if not rows:
+        return "Não há mais peças prontas hoje para liberar como extra."
+    pub, soon = rows[0], now_local() + EXTRA_LEAD
+    when = slot_datetime(today, pub["slot"])
+    if at:
+        try:
+            when = slot_datetime(today, at)
+        except ValueError:
+            return "Não entendi o horário. Use, por exemplo: /extra 15:00"
+        if when <= now_local():
+            return f"{at} já passou. Escolha um horário mais tarde hoje."
+    elif when < soon:
+        when = soon.replace(minute=soon.minute // 10 * 10, second=0, microsecond=0) + timedelta(minutes=10)
+    set_status(conn, pub["id"], "regenerating", actor="editor", reason="peça extra", scheduled_at=when.isoformat())
+    _enqueue(conn, {"pid": pub["id"], "op": "extra"})
+    return f"➕ Preparando um extra para {when:%d/%m às %H:%M}: {pub['title']}. Em ~10 min chega aqui para você aprovar."
 
 
 def status_text(conn) -> str:
@@ -488,8 +527,11 @@ def run_worker() -> int:
             if not pub or pub["status"] != "regenerating":
                 continue
             try:
-                piece = regenerate_slot(pub["batch_date"], pub["slot"], feedback=job.get("feedback"),
-                                        replace=job["op"] == "replace")
+                if job["op"] == "extra":
+                    piece = load_piece(pub)  # o roteiro já foi escrito e checado no lote do dia
+                else:
+                    piece = regenerate_slot(pub["batch_date"], pub["slot"], feedback=job.get("feedback"),
+                                            replace=job["op"] == "replace")
                 media_dir, piece_file = Path(pub["media_dir"]), Path(pub["piece_file"])  # mesmo slot → mesmo formato
                 render_piece(piece, media_dir)
                 release_media(conn, pub["id"])
@@ -503,8 +545,12 @@ def run_worker() -> int:
                 done += 1
             except Exception as exc:
                 log.exception("trabalho falhou: %s", job)
+                if job["op"] == "extra":  # não existe versão anterior para voltar
+                    set_status(conn, pub["id"], "skipped_warmup", reason=f"falha no extra: {exc}")
+                    _notify(tg, f"⚠️ Não consegui montar o vídeo extra: {str(exc)[:300]}\nMande /extra para tentar de novo.")
+                    continue
                 set_status(conn, pub["id"], "review", reason=f"falha no {job['op']}: {exc}")
-                _notify(tg, f"⚠️ Não consegui refazer {pub['slot']}: {str(exc)[:300]}\nA versão anterior continua valendo; "
+                _notify(tg, f"⚠️ Não consegui refazer {hhmm(pub)}: {str(exc)[:300]}\nA versão anterior continua valendo; "
                             "os botões dela seguem ativos.")
                 if tg.configured:
                     try:
@@ -584,7 +630,7 @@ def publish_due(tg: Telegram, conn, ig: Instagram | None = None, r2: R2 | None =
             if tg.configured:
                 for mid in json.loads(pub["tg_message_ids"] or "[]")[-1:]:
                     tg.edit_buttons(mid, None)
-            _notify(tg, f"⌛ {pub['slot']} ({datetime.fromisoformat(pub['scheduled_at']):%d/%m}) expirou sem aprovação.")
+            _notify(tg, f"⌛ {hhmm(pub)} ({datetime.fromisoformat(pub['scheduled_at']):%d/%m}) expirou sem aprovação.")
     if kv_get(conn, "paused") == "1":
         return out
     ig = ig or ig_client(conn)
@@ -596,12 +642,12 @@ def publish_due(tg: Telegram, conn, ig: Instagram | None = None, r2: R2 | None =
         if now_local() > when + LATE_LIMIT:
             set_status(conn, pub["id"], "expired", reason="aprovada, mas a publicação não aconteceu até 3 h após o horário")
             release_media(conn, pub["id"], r2)
-            _notify(tg, f"⌛ {pub['slot']} expirou: não deu para publicar até 3 h depois do horário ({pub['error'] or 'sem erro registrado'}).")
+            _notify(tg, f"⌛ {hhmm(pub)} expirou: não deu para publicar até 3 h depois do horário ({pub['error'] or 'sem erro registrado'}).")
             continue
         if not dry_run() and not (ig.configured and r2.configured):
             if kv_get(conn, f"warned_cfg:{pub['id']}") != "1":
                 kv_set(conn, f"warned_cfg:{pub['id']}", "1")
-                _notify(tg, f"⚠️ {pub['slot']} está aprovada, mas falta configurar " +
+                _notify(tg, f"⚠️ {hhmm(pub)} está aprovada, mas falta configurar " +
                         " e ".join(x for x, ok in (("Instagram (IG_ACCESS_TOKEN/IG_USER_ID)", ig.configured),
                                                     ("R2", r2.configured)) if not ok) + ". Guia: docs/05-setup-fase4.md")
             continue
@@ -612,7 +658,7 @@ def publish_due(tg: Telegram, conn, ig: Instagram | None = None, r2: R2 | None =
         try:
             publish_one(conn, pub, ig, r2)
             fresh = conn.execute("SELECT * FROM publications WHERE id=?", (pub["id"],)).fetchone()
-            _notify(tg, f"🚀 Publicado: {pub['slot']} · {pub['title'][:80]}\n{fresh['permalink'] or ''}")
+            _notify(tg, f"🚀 Publicado: {hhmm(pub)} · {pub['title'][:80]}\n{fresh['permalink'] or ''}")
             out.append(pub["slot"])
         except Exception as exc:
             transient = getattr(exc, "transient", False)
@@ -622,7 +668,7 @@ def publish_due(tg: Telegram, conn, ig: Instagram | None = None, r2: R2 | None =
             else:
                 set_status(conn, pub["id"], "failed", reason=str(exc)[:500], error=str(exc)[:500])
                 release_media(conn, pub["id"], r2)
-                _notify(tg, f"⛔ Falhou a publicação de {pub['slot']}: {str(exc)[:400]}")
+                _notify(tg, f"⛔ Falhou a publicação de {hhmm(pub)}: {str(exc)[:400]}")
     return out
 
 

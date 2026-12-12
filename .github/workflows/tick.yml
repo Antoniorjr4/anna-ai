@@ -5,6 +5,13 @@
 name: ANNA · Ciclo
 on:
   workflow_dispatch:
+    inputs:
+      extra:
+        description: "Liberar uma peça extra: slot de origem (ex.: 08:30)"
+        required: false
+      extra_at:
+        description: "Horário da peça extra (ex.: 12:00)"
+        required: false
 
 concurrency:
   group: anna-state
@@ -46,6 +53,12 @@ jobs:
       - uses: ./.github/actions/setup
       - name: Baixar estado
         run: python -m anna state pull
+      - name: Peça extra
+        if: inputs.extra != ''
+        env:
+          SLOT: ${{ inputs.extra }}
+          AT: ${{ inputs.extra_at }}
+        run: python -m anna extra --slot "$SLOT" --at "$AT"
       - name: Ciclo
         run: python -m anna tick
       - name: Salvar estado

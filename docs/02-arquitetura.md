@@ -146,7 +146,7 @@ Tabelas: `items` · `events` (com o JSON do fact-check) · `pieces` · `transiti
 ### Fábrica de mídia (Fase 3)
 
 - **Carrossel:** templates HTML/CSS com `brand/tokens.json` → Playwright em 1080×1350 → PNG → JPEG q95 (a Graph API só aceita JPEG). Gráficos em SVG inline.
-- **Narração:** `edge-tts`, voz **pt-BR-FranciscaNeural** (feminina, só português; a Thalita multilíngue lia em inglês frases que começavam com nome estrangeiro), velocidade +8 % para ritmo de podcast. O edge-tts devolve os limites de cada palavra, que viram as legendas.
+- **Narração:** `edge-tts`, voz **pt-BR-ThalitaMultilingualNeural** (feminina; pronuncia nomes em inglês corretamente. Uma abertura em português, cortada do áudio, impede que ela leia a frase em inglês), velocidade +8 % para ritmo de podcast. O edge-tts devolve os limites de cada palavra, que viram as legendas.
   - É um serviço não oficial da Microsoft, sem garantia de funcionamento. Se falhar, o pipeline troca sozinho para **Kokoro** (vozes PT) ou **Piper** (pt_BR), que rodam offline na CPU.
   - Nesse caso, o tempo de cada palavra vem do faster-whisper local.
 - **Reel em FFmpeg:**

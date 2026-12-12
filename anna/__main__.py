@@ -123,6 +123,17 @@ def cmd_daily(a: argparse.Namespace) -> int:
     return 1 if res.get("errors") or "error" in res.get("batch", {}) else 0
 
 
+def cmd_extra(a: argparse.Namespace) -> int:
+    """Põe na fila uma peça extra de hoje; o próximo ciclo renderiza e manda para aprovação no Telegram."""
+    from .db import connect
+    from .publish.flow import request_extra
+
+    conn = connect()
+    print(request_extra(conn, slot=a.slot or None, at=a.at or None))
+    conn.close()
+    return 0
+
+
 def cmd_tick(_: argparse.Namespace) -> int:
     from .publish.flow import run_tick
 
@@ -457,6 +468,10 @@ def main(argv: list[str] | None = None) -> int:
     rv = sub.add_parser("review", help="reenvia para revisão as peças de um lote já gerado")
     rv.add_argument("--date")
     rv.set_defaults(fn=cmd_review)
+    ex = sub.add_parser("extra", help="libera mais uma peça hoje, acima do teto do warm-up (passa pela aprovação)")
+    ex.add_argument("--slot", help="slot de origem, ex.: 08:30 (padrão: o primeiro vídeo disponível)")
+    ex.add_argument("--at", help="horário de publicação, ex.: 12:00")
+    ex.set_defaults(fn=cmd_extra)
     sub.add_parser("tick", help="ciclo de 5 min: Telegram, publicação no horário, métricas, manutenção").set_defaults(fn=cmd_tick)
     sub.add_parser("work", help="processa ajustes e trocas de pauta pedidos no Telegram").set_defaults(fn=cmd_work)
     sub.add_parser("telegram-setup", help="descobre e grava o seu chat_id (mande /start ao bot antes)").set_defaults(fn=cmd_telegram_setup)

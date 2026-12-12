@@ -300,3 +300,47 @@ def test_old_button_from_other_notebook_is_ignored(env):
     tg = FakeTG([_click(f"a:{pid}"), _click(f"a:{pid}:deadbeef", 2)])
     flow.handle_updates(tg, conn)
     assert conn.execute("SELECT status FROM publications WHERE id=?", (pid,)).fetchone()["status"] == "review"
+
+
+def test_extra_piece_is_rendered_and_sent_for_review(env, monkeypatch):
+    from pathlib import Path
+
+    conn, pid, _ = env
+    noon = datetime.now(settings.tz).replace(hour=12, minute=3, second=0, microsecond=0)
+    monkeypatch.setattr(flow, "now_local", lambda: noon)
+    conn.execute("UPDATE publications SET status='skipped_warmup', batch_date=? WHERE id=?", (noon.date().isoformat(), pid))
+    conn.commit()
+    assert "já passou" in flow.request_extra(conn, at="09:00")
+    monkeypatch.setattr(flow, "spawn_worker", lambda: None)
+    tg = FakeTG([{"update_id": 1, "message": {"text": "/extra", "chat": {"id": 42}}}])
+    flow.handle_updates(tg, conn)
+    assert any("às 12:50" in t for t in tg.texts())               # 12:03 + 40 min, arredondado para cima
+    assert "Não há mais peças" in flow.request_extra(conn)
+
+    db_file = Path(conn.execute("PRAGMA database_list").fetchone()[2])
+    monkeypatch.setattr(flow, "connect", lambda: connect(db_file))
+    monkeypatch.setattr(flow, "Telegram", lambda: tg)
+    monkeypatch.setattr(flow, "stage_media", lambda *a: True)
+    monkeypatch.setattr(flow, "render_piece", lambda piece, media_dir: None)
+    assert flow.run_worker() == 1
+    row = connect(db_file).execute("SELECT status, scheduled_at FROM publications WHERE id=?", (pid,)).fetchone()
+    assert row["status"] == "review" and "T12:50" in row["scheduled_at"]
+
+
+def test_failed_extra_goes_back_to_the_shelf(env, monkeypatch):
+    from pathlib import Path
+
+    conn, pid, _ = env
+    flow.set_status(conn, pid, "regenerating")
+    kv_set(conn, "jobs", json.dumps([{"pid": pid, "op": "extra"}]))
+    db_file = Path(conn.execute("PRAGMA database_list").fetchone()[2])
+    tg = FakeTG()
+    monkeypatch.setattr(flow, "connect", lambda: connect(db_file))
+    monkeypatch.setattr(flow, "Telegram", lambda: tg)
+
+    def boom(*_):
+        raise RuntimeError("render quebrou")
+    monkeypatch.setattr(flow, "render_piece", boom)
+    assert flow.run_worker() == 0
+    assert connect(db_file).execute("SELECT status FROM publications WHERE id=?", (pid,)).fetchone()["status"] == "skipped_warmup"
+    assert any("render quebrou" in t for t in tg.texts())
