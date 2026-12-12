@@ -202,3 +202,12 @@ def test_voice_guide_is_removed_and_caption_keeps_spelling():
     words = [tts.Word(t.rstrip(".,:") or t, i, i + 0.5) for i, t in enumerate(toks)]
     out = tts.join_split(tts.restore_written(tts.drop_guide(words), text), text)
     assert [w.text for w in out] == ["A", "ΛNNA", "testou", "no", "Geekbench", "É", "o", "GPT-6.3", "no", "I/O"]
+
+
+def test_caption_blocks_never_overlap(tmp_path):
+    from anna.media.captions import build_ass
+    from anna.media.tts import Word
+
+    words = [Word(f"p{i}", i * 0.3, i * 0.3 + 0.28) for i in range(14)]
+    ev = [x.split(",")[1:3] for x in build_ass(words, tmp_path / "c.ass").read_text(encoding="utf-8").splitlines() if x.startswith("Dialogue")]
+    assert len(ev) == 14 and all(a[1] <= b[0] for a, b in zip(ev, ev[1:]))

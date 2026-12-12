@@ -57,11 +57,14 @@ def group_words(words: list[Word]) -> list[list[Word]]:
 def build_ass(words: list[Word], dest: Path) -> Path:
     """Gera um evento por palavra: o bloco inteiro na tela, com a palavra falada em destaque."""
     lines = [HEADER]
-    for group in group_words(words):
+    groups = group_words(words)
+    for n, group in enumerate(groups):
+        # a sobra de 0,12 s no fim do bloco nunca invade o bloco seguinte (apareciam um em cima do outro)
+        limit = groups[n + 1][0].start if n + 1 < len(groups) else float("inf")
         rows = [group[i:i + MAX_PER_LINE] for i in range(0, len(group), MAX_PER_LINE)]
         for gi, w in enumerate(group):
             start = w.start
-            end = group[gi + 1].start if gi + 1 < len(group) else w.end + 0.12
+            end = group[gi + 1].start if gi + 1 < len(group) else min(w.end + 0.12, limit)
             parts = []
             for row in rows:
                 parts.append(" ".join(
