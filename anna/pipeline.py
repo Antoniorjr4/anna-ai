@@ -43,7 +43,7 @@ def run_radar(batch_date: str) -> dict:
 
 
 def _candidates(conn, batch_date: str, limit: int) -> list[int]:
-    rows = conn.execute("SELECT id, title, pillar, score, domains FROM events WHERE batch_date=? AND status='candidate'",
+    rows = conn.execute("SELECT id, title, pillar, score, domains FROM events WHERE batch_date=? AND status='candidate' AND track='noticia'",
                         (batch_date,)).fetchall()
     scored = []
     for r in rows:
@@ -53,7 +53,7 @@ def _candidates(conn, batch_date: str, limit: int) -> list[int]:
         scored.append((r["score"] + (15 if n_dom >= 2 else 0), r["pillar"], r["id"]))
     scored.sort(reverse=True)
     picked = [i for _, _, i in scored[:limit]]
-    # Garante candidatos para o slot de 15:30 (hardware/games).
+    # Garante variedade: pelo menos 2 candidatos de hardware/games.
     hw = [i for _, p, i in scored if p in ("hardware", "games") and i not in picked][:2]
     if sum(1 for _, p, i in scored[:limit] if p in ("hardware", "games")) < 2:
         picked = picked[: limit - len(hw)] + hw
@@ -84,6 +84,25 @@ def run_factcheck(batch_date: str, need: int = 7) -> dict:
         if verified >= need:
             break
     return {"checked": len(results), "verified": verified,
+            "by_event": {k: {"status": v.get("status"), "reason": v.get("reason")} for k, v in results.items()}}
+
+
+def run_curiosities(batch_date: str, need: int = 2) -> dict:
+    """Acha e checa pautas para o reel de curiosidade/dica. Uma falha aqui não derruba o lote: o slot usa uma notícia."""
+    from .radar.curiosities import discover
+
+    conn = connect()
+    try:
+        ids = discover(conn, batch_date)
+    finally:
+        conn.close()
+    results: dict[int, dict] = {}
+    for start in range(0, len(ids), FACTCHECK_WORKERS):
+        with ThreadPoolExecutor(max_workers=FACTCHECK_WORKERS) as pool:
+            results.update(pool.map(_verify_one, ids[start:start + FACTCHECK_WORKERS]))
+        if sum(r.get("status") == "verified" for r in results.values()) >= need:
+            break
+    return {"found": len(ids), "checked": len(results), "verified": sum(r.get("status") == "verified" for r in results.values()),
             "by_event": {k: {"status": v.get("status"), "reason": v.get("reason")} for k, v in results.items()}}
 
 
@@ -129,15 +148,19 @@ def regenerate_slot(batch_date: str, slot: str, feedback: str | None = None, rep
     row = conn.execute("SELECT * FROM pieces WHERE batch_date=? AND slot=?", (batch_date, slot)).fetchone()
     if not row:
         raise ValueError(f"sem peça para {batch_date} {slot}")
-    spec = next(s for s in GRADE if s.slot == slot)
+    # pelo formato: peças antigas podem estar num horário que hoje é de outro formato
+    spec = next((s for s in GRADE if s.key == row["format"]), None) or next(s for s in GRADE if s.slot == slot)
     event_id, previous = row["event_id"], json.loads(row["script"] or "null")
     off_grade = False
     if replace:
         used = {r["event_id"] for r in conn.execute("SELECT event_id FROM pieces WHERE batch_date=?", (batch_date,))}
-        pool = [ev for ev in verified_events(conn, batch_date) if ev["id"] not in used]
+        pool = [ev for ev in verified_events(conn, batch_date, spec.track) if ev["id"] not in used]
+        if not pool and spec.track != "noticia":  # acabaram as curiosidades checadas: procura outras
+            run_curiosities(batch_date, need=1)
+            pool = [ev for ev in verified_events(conn, batch_date, spec.track) if ev["id"] not in used]
         if not pool:
             raise ValueError("não há outro evento verificado disponível hoje para trocar a pauta")
-        ranked = sorted(pool, key=lambda ev: _fit(spec, ev), reverse=True)
+        ranked = sorted(pool, key=lambda ev: _fit(spec, ev) if spec.track == "noticia" else ev["score"], reverse=True)
         best = ranked[0]
         off_grade = _fit(spec, best) < 0
         conn.execute("UPDATE events SET status='rejected', updated_at=? WHERE id=?", (utcnow(), event_id))
@@ -224,6 +247,13 @@ def run_batch(batch_date: str | None = None, skip_radar: bool = False) -> dict:
         summary["radar"] = run_radar(batch_date)
     try:
         summary["factcheck"] = run_factcheck(batch_date)
+        try:
+            summary["curiosities"] = run_curiosities(batch_date)
+        except NotLoggedIn:
+            raise
+        except Exception as exc:
+            log.exception("busca de curiosidades falhou")
+            summary["curiosities"] = {"error": str(exc)[:300]}
         pieces = run_editorial(batch_date)
     except NotLoggedIn as exc:
         summary["error"] = str(exc)

@@ -97,7 +97,7 @@ def _reel(**over):
 
 
 def test_lint_reel_pass_and_failures():
-    spec = next(s for s in GRADE if s.key == "reel_hardware_games")
+    spec = next(s for s in GRADE if s.key == "reel_curiosidade")
     assert lint_reel(_reel(), spec, FC) == []
     bad = _reel(hook={"spoken": "Fala galera, custa US$ 1.999 agora.", "on_screen": "x"}, claims_used=["C2"])
     issues = " ".join(lint_reel(bad, spec, FC))
@@ -211,3 +211,40 @@ def test_caption_blocks_never_overlap(tmp_path):
     words = [Word(f"p{i}", i * 0.3, i * 0.3 + 0.28) for i in range(14)]
     ev = [x.split(",")[1:3] for x in build_ass(words, tmp_path / "c.ass").read_text(encoding="utf-8").splitlines() if x.startswith("Dialogue")]
     assert len(ev) == 14 and all(a[1] <= b[0] for a, b in zip(ev, ev[1:]))
+
+
+def _topic(title, *domains):
+    from anna.radar.curiosities import Topic, TopicSource
+    return Topic(kind="dica", title_pt=title, why="x", pillar="ia",
+                 sources=[TopicSource(url=f"https://{d}/a", title=title) for d in domains])
+
+
+def test_curiosities_fill_the_night_slot_and_never_mix_with_news(tmp_path, monkeypatch):
+    import json
+
+    from anna.db import connect
+    from anna.editorial.planner import plan, verified_events
+    from anna.radar import curiosities
+    from anna.radar.cluster import load_items
+
+    conn = connect(tmp_path / "c.db")
+    topics = curiosities.Topics(topics=[_topic("Desenvolvedor criou jogo de corrida completo usando agentes", "blog.com", "site.org"),
+                                        _topic("Só rede social conta esse caso aqui", "x.com", "reddit.com", "site.org")])
+    monkeypatch.setattr(curiosities, "run_structured", lambda **k: topics)
+    ids = curiosities.discover(conn, "2026-12-14")
+    assert len(ids) == 1                                    # rede social não conta como fonte
+    assert curiosities.discover(conn, "2026-12-15") == []   # tema já sugerido não volta
+    assert load_items(conn, 48) == []                       # as páginas não entram no radar de notícias
+
+    fc = json.dumps({"claims": [], "confirmed_domains": ["a.com", "b.com"], "is_rumor": False})
+    conn.execute("UPDATE events SET status='verified', factcheck=? WHERE id=?", (fc, ids[0]))
+    for i in range(5):
+        conn.execute("INSERT INTO events(batch_date,title,pillar,score,item_ids,domains,status,factcheck,created_at,updated_at)"
+                     " VALUES ('2026-12-14',?,?,?,'[]','[]','verified',?,'','')", (f"n{i}", ["ia", "games", "hardware"][i % 3], 50 + i, fc))
+    by_slot = {a.spec.slot: a for a in plan(conn, "2026-12-14")}
+    assert by_slot["21:00"].event_id == ids[0] and not by_slot["21:00"].off_grade and len(by_slot) == 5
+    assert ids[0] not in {e["id"] for e in verified_events(conn, "2026-12-14")}
+
+    conn.execute("UPDATE events SET status='quarantined' WHERE id=?", (ids[0],))
+    fallback = {a.spec.slot: a for a in plan(conn, "2026-12-14")}
+    assert fallback["21:00"].spec.key == "reel_tendencia" and fallback["21:00"].off_grade                      # sem curiosidade aprovada: notícia, sinalizada na revisão

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .formats import GRADE, SlotSpec
 
@@ -20,9 +20,9 @@ class Assignment:
     off_grade: bool = False  # pilar fora da preferência do slot (fallback)
 
 
-def verified_events(conn: sqlite3.Connection, batch_date: str) -> list[sqlite3.Row]:
-    return conn.execute("SELECT * FROM events WHERE batch_date=? AND status='verified' ORDER BY score DESC",
-                        (batch_date,)).fetchall()
+def verified_events(conn: sqlite3.Connection, batch_date: str, track: str = "noticia") -> list[sqlite3.Row]:
+    return conn.execute("SELECT * FROM events WHERE batch_date=? AND status='verified' AND track=? ORDER BY score DESC",
+                        (batch_date, track)).fetchall()
 
 
 def _fit(spec: SlotSpec, ev: sqlite3.Row) -> float:
@@ -53,8 +53,16 @@ def plan(conn: sqlite3.Connection, batch_date: str) -> list[Assignment]:
     used: set[int] = set()
     pillar_count: dict[str, int] = {}
     result: dict[str, Assignment] = {}
-    # Slots mais restritos primeiro (15:30 só aceita hardware/games).
-    for spec in sorted(GRADE, key=lambda s: len(s.pillars)):
+    # Curiosidade/dica tem pautas próprias, já em ordem de força; sem nenhuma aprovada, o slot cai na disputa das notícias.
+    for spec in (s for s in GRADE if s.track != "noticia"):
+        own = verified_events(conn, batch_date, spec.track)
+        if own:
+            result[spec.slot] = Assignment(spec, own[0]["id"], own[0]["pillar"], own[0]["score"])
+    # A notícia do dia (12:00, sempre publicada) escolhe primeiro; depois, os slots mais restritos.
+    news = next(s for s in GRADE if s.key == "reel_tendencia")
+    borrowed = {s.slot for s in GRADE if s.track != "noticia" and s.slot not in result}  # vira reel de notícia hoje
+    rest_specs = [replace(news, slot=s.slot) if s.slot in borrowed else s for s in GRADE if s.slot not in result]
+    for spec in sorted(rest_specs, key=lambda s: (s.slot != news.slot, s.slot not in borrowed, len(s.pillars))):
         # Diversidade: cada peça já planejada no mesmo pilar custa 10 pontos.
         ranked = sorted(((_fit(spec, ev) + (bonus.get(ev["pillar"], 0.0) - 10 * pillar_count.get(ev["pillar"], 0) if _fit(spec, ev) >= 0 else 0), ev)
                          for ev in events if ev["id"] not in used), key=lambda x: x[0], reverse=True)
@@ -68,5 +76,5 @@ def plan(conn: sqlite3.Connection, batch_date: str) -> list[Assignment]:
         _, ev = pick
         used.add(ev["id"])
         pillar_count[ev["pillar"]] = pillar_count.get(ev["pillar"], 0) + 1
-        result[spec.slot] = Assignment(spec, ev["id"], ev["pillar"], ev["score"], off)
+        result[spec.slot] = Assignment(spec, ev["id"], ev["pillar"], ev["score"], off or spec.slot in borrowed)
     return [result[s.slot] for s in GRADE if s.slot in result]

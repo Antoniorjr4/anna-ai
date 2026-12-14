@@ -60,7 +60,7 @@ def similar(a: Item, b: Item) -> bool:
 
 def load_items(conn: sqlite3.Connection, hours: int) -> list[Item]:
     since = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
-    rows = conn.execute("SELECT * FROM items WHERE published_at >= ? ORDER BY published_at", (since,)).fetchall()
+    rows = conn.execute("SELECT * FROM items WHERE published_at >= ? AND source_key != 'curiosidades' ORDER BY published_at", (since,)).fetchall()
     out = []
     for r in rows:
         it = Item(r["id"], r["domain"], r["tier"], r["pillar_hint"], r["url"], r["title"], r["summary"] or "",
@@ -142,7 +142,7 @@ def score_events(conn: sqlite3.Connection, events: list[Event]) -> list[Event]:
 
 def build_events(conn: sqlite3.Connection, batch_date: str, hours: int) -> list[Event]:
     """Reconstrói os eventos candidatos do lote (idempotente por batch_date: apaga candidatos não verificados)."""
-    conn.execute("DELETE FROM events WHERE batch_date=? AND status='candidate'", (batch_date,))
+    conn.execute("DELETE FROM events WHERE batch_date=? AND status='candidate' AND track='noticia'", (batch_date,))
     known = {
         tuple(sorted(json.loads(r["item_ids"]))): r["id"]
         for r in conn.execute("SELECT id, item_ids FROM events WHERE batch_date=?", (batch_date,))

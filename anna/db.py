@@ -142,7 +142,8 @@ def connect(path: Path | None = None) -> sqlite3.Connection:
     return conn
 
 
-_ADDED_COLUMNS = {"publications": {"piece_json": "TEXT", "media_urls": "TEXT"}}
+_ADDED_COLUMNS = {"events": {"track": "TEXT NOT NULL DEFAULT 'noticia'"},  # noticia | curiosidade
+                  "publications": {"piece_json": "TEXT", "media_urls": "TEXT"}}
 
 
 def _migrate(conn: sqlite3.Connection) -> None:

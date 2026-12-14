@@ -120,7 +120,7 @@ flowchart TD
 
 ### ③ Motor Editorial ([`anna/editorial/`](../anna/editorial))
 
-- **Planejador:** os slots mais restritos são preenchidos primeiro (15:30 só aceita hardware/games), com no máximo 3 peças por pilar.
+- **Planejador:** 12:00 é a notícia do dia e 21:00 é curiosidade, história de quem construiu algo ou dica (busca própria em `anna/radar/curiosities.py`, com a mesma checagem em 2 fontes; sem tema aprovado, vira notícia), com no máximo 3 peças por pilar.
   - Afinidade evento × formato: carrosséis preferem pautas com números; o Reel 1 penaliza rumor.
 - **Schemas Pydantic** ([`schemas.py`](../anna/editorial/schemas.py)):
   - `ReelScript`: gancho falado e de tela, trechos com direção visual e duração, fecho, lower third, legenda e capa;

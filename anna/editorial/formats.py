@@ -15,6 +15,7 @@ class SlotSpec:
     slides: tuple[int, int] = (0, 0)
     goal: str = ""
     brief: str = ""
+    track: str = "noticia"   # noticia = radar das últimas 48 h | curiosidade = busca própria (radar/curiosities.py)
 
 
 GRADE: tuple[SlotSpec, ...] = (
@@ -22,20 +23,28 @@ GRADE: tuple[SlotSpec, ...] = (
              goal="alcance e retenção",
              brief="A notícia mais quente das últimas 24 h, explicada com clareza: o que aconteceu, o número que importa, "
                    "o impacto real para quem assiste."),
-    SlotSpec("12:00", "carousel_deepdive", "carousel", "Post 1 · Carrossel Deep Dive", ("ia", "hardware", "games", "fronteira", "cripto"),
-             slides=(6, 8), goal="SALVAMENTOS",
-             brief="Explicação técnica visual: comparativo, guia prático, arquitetura ou X vs Y. Cada slide entrega uma "
-                   "ideia. Pelo menos 1 slide de tabela ou barras com dados das afirmações confirmadas."),
-    SlotSpec("15:30", "reel_hardware_games", "reel", "Reel 2 · Hardware / Games + IA", ("hardware", "games"), seconds=(35, 50),
-             goal="retenção e compartilhamento",
-             brief="Curiosidade técnica de hardware ou de IA em games: specs, VRAM, desempenho, o que muda na prática."),
-    SlotSpec("18:30", "post_viral", "carousel", "Post 2 · Dado / Curiosidade Viral", ("ia", "hardware", "games", "cripto", "fronteira"),
-             slides=(1, 5), goal="COMPARTILHAMENTOS",
-             brief="Um dado surpreendente, enorme na tela, com uma frase de contexto e a fonte. Infográfico limpo."),
-    SlotSpec("21:00", "reel_tendencia", "reel", "Reel 3 · Tendência / Bastidor / Provocação", ("ia", "fronteira", "cripto", "hardware", "games"),
+    SlotSpec("12:00", "reel_tendencia", "reel", "Reel · Notícia do dia", ("ia", "fronteira", "cripto", "hardware", "games"),
              seconds=(45, 60), goal="COMENTÁRIOS e debate",
              brief="Análise afiada: o que essa notícia revela sobre a direção da tecnologia. Termina com uma pergunta "
                    "técnica que divide opiniões de forma honesta."),
+    SlotSpec("15:30", "carousel_deepdive", "carousel", "Post 1 · Carrossel Deep Dive", ("ia", "hardware", "games", "fronteira", "cripto"),
+             slides=(6, 8), goal="SALVAMENTOS",
+             brief="Explicação técnica visual: comparativo, guia prático, arquitetura ou X vs Y. Cada slide entrega uma "
+                   "ideia. Pelo menos 1 slide de tabela ou barras com dados das afirmações confirmadas."),
+    SlotSpec("18:30", "post_viral", "carousel", "Post 2 · Dado / Curiosidade Viral", ("ia", "hardware", "games", "cripto", "fronteira"),
+             slides=(1, 5), goal="COMPARTILHAMENTOS",
+             brief="Um dado surpreendente, enorme na tela, com uma frase de contexto e a fonte. Infográfico limpo."),
+    SlotSpec("21:00", "reel_curiosidade", "reel", "Reel · Curiosidade / Dica", ("ia", "hardware", "games", "fronteira", "cripto"),
+             seconds=(35, 50), goal="SALVAMENTOS e compartilhamentos", track="curiosidade",
+             brief="NÃO é notícia: não abra com 'anunciou' ou 'lançou' nem trate o tema como novidade do dia. Conte como "
+                   "história ou ensine como dica.\n"
+                   "- História de quem construiu algo: abra com o resultado impressionante; depois quem fez, com que "
+                   "ferramenta, em quanto tempo, como foi o processo e qual foi o limite ou o tropeço.\n"
+                   "- Dica: abra com o problema que ela resolve; depois o passo a passo, um passo por trecho, e quando "
+                   "NÃO vale a pena.\n"
+                   "- Curiosidade: abra com o fato improvável; depois a explicação técnica em linguagem simples.\n"
+                   "- Se o fato não é recente, diga quando aconteceu. Feche com algo que a pessoa possa testar ou "
+                   "guardar, ou com uma pergunta real."),
 )
 
 WPM_MIN, WPM_MAX = 155, 170
