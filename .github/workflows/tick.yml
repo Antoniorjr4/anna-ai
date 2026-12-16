@@ -52,6 +52,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup
       - name: Baixar estado
+        id: pull
         run: python -m anna state pull
       - name: Peça extra
         if: inputs.extra != ''
@@ -62,7 +63,7 @@ jobs:
       - name: Ciclo
         run: python -m anna tick
       - name: Salvar estado
-        if: always()
+        if: always() && steps.pull.outcome == 'success'
         run: python -m anna state push
       - name: Logs
         if: failure()

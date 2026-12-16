@@ -261,12 +261,23 @@ def cmd_state(a: argparse.Namespace) -> int:
     # modo teste tem caderno próprio: não inicia o warm-up real nem conta como "primeira peça publicada"
     name = "anna-teste" if dry_run() else "anna"
     r2, db = R2(bucket=bucket), settings.db_path
+    # Só envia o banco que foi baixado nesta mesma execução. Em 15/12/2026 a preparação da máquina falhou, o envio
+    # rodou assim mesmo e gravou um banco vazio por cima do verdadeiro.
+    marker = db.with_name("state_pulled.ok")
     if a.action == "pull":
+        marker.unlink(missing_ok=True)
         for suffix in ("-wal", "-shm"):
             db.with_name(db.name + suffix).unlink(missing_ok=True)
         found = r2.download(f"state/{name}.db", db)
+        if not found and r2.client.list_objects_v2(Bucket=bucket, Prefix=f"state/backup/{name}-").get("KeyCount"):
+            print(f"state/{name}.db sumiu, mas há backups: restaure um antes de continuar (nada foi alterado).")
+            return 1
+        marker.write_text(name, encoding="utf-8")
         _print({"state": "baixado" if found else "primeira execução: banco novo", "bucket": bucket, "caderno": name})
     else:
+        if not marker.exists() or marker.read_text(encoding="utf-8") != name:
+            print("estado não foi baixado nesta execução: envio cancelado para não sobrescrever o banco verdadeiro.")
+            return 1
         conn = connect()
         conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
         conn.close()
