@@ -72,6 +72,9 @@ body{width:1080px;height:1920px;overflow:hidden}
 .outro .name{font:800 76px var(--display);letter-spacing:-.01em}
 .outro polygon{animation:pop .32s cubic-bezier(.2,.8,.2,1) both;transform-box:fill-box;transform-origin:center}
 .outro polygon:nth-child(1){animation-delay:0s}.outro polygon:nth-child(2),.outro polygon:nth-child(3){animation-delay:.22s}
+.outro .promise{font:700 54px/66px var(--display);text-align:center;width:860px;letter-spacing:-.01em;margin-top:30px}
+.outro .handle{font:600 36px/1 var(--mono);color:var(--signal);letter-spacing:.04em}
+.outro.still polygon,.outro.still .in{animation:none!important;opacity:1}
 .outro polygon:nth-child(4),.outro polygon:nth-child(5){animation-delay:.44s}
 .cover-title{position:absolute;left:90px;width:900px;top:400px;bottom:440px;display:flex;flex-direction:column;justify-content:flex-end;font:800 120px/124px var(--display);letter-spacing:-.03em}
 .cover-tag{font:600 30px/1 var(--mono);letter-spacing:.12em;color:var(--muted);margin-bottom:40px;text-transform:uppercase}
@@ -88,7 +91,8 @@ body{width:1080px;height:1920px;overflow:hidden}
 
 {% elif mode == 'outro' %}
   <div class="grain"></div>
-  <div class="outro">{{ lam_outro }}<div class="name in" style="--d:.55s"><span style="font-family:'Inter';font-weight:600">Λ</span>NNA.ai</div></div>
+  <div class="outro{% if still %} still{% endif %}">{{ lam_outro }}<div class="name in" style="--d:.55s"><span style="font-family:'Inter';font-weight:600">Λ</span>NNA.ai</div>
+  {% if promise %}<div class="promise in" style="--d:.9s">{{ promise }}</div><div class="handle in" style="--d:1.2s">@{{ handle }}</div>{% endif %}</div>
 
 {% else %}
   {% if kind == 'broll' and bg %}<img class="bgimg" src="{{ bg }}"><div class="bgscrim"></div>

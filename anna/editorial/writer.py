@@ -41,16 +41,19 @@ def write_piece(spec: SlotSpec, fc: dict, event_id: int, feedback: str | None = 
         issues = lint(script, spec, fc)
         history.append(issues)
     data = script.model_dump()
-    data["caption"]["final_text"] = assemble_caption(data["caption"], fc)
+    data["caption"]["final_text"] = assemble_caption(data["caption"], fc, spec.promise)
     return {"script": data, "lint": {"passed": not issues, "issues": issues, "rounds": history}, "attempts": attempt + 1}
 
 
-def assemble_caption(c: dict, fc: dict) -> str:
+def assemble_caption(c: dict, fc: dict, promise: str = "") -> str:
     """Monta a legenda final com a linha de fontes e o aviso obrigatório do pilar cripto."""
     sources = " · ".join(fc["confirmed_domains"][:4])
     parts = [c["first_line"].strip(), c["body"].strip(),
              f"Λ Fontes: {sources} (checado em {fc['checked_at']})", c["cta"].strip()]
     if fc.get("pillar") == "cripto":
         parts.append(CRYPTO_DISCLAIMER)
+    if promise:
+        from ..config import settings
+        parts.append(promise.replace("aqui na ΛNNA", f"aqui no @{settings.handle}"))
     parts.append(" ".join(c["hashtags"]))
     return "\n\n".join(p for p in parts if p)

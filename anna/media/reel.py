@@ -14,7 +14,7 @@ from pathlib import Path
 
 import httpx
 
-from ..config import find_tool
+from ..config import find_tool, settings
 from . import audio
 from .captions import build_ass
 from .carousel import PILLAR_TAGS
@@ -176,6 +176,7 @@ MONTHS = {"janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "
 CAP_VIEW_W = 876          # largura útil da captura dentro do card
 PAN_SPEED = 55            # px/s de rolagem lenta sobre a página-fonte
 OUTRO_S = 1.3
+OUTRO_LAMBDA = 240  # menor quando a tela final tem a frase de seguir embaixo
 
 
 def _first_num(text: str) -> str:
@@ -286,7 +287,17 @@ def _parts(piece: dict, work: Path) -> list[Part]:
         parts.append(Part(f"{i:02d}_beat", b["narration"], card))
     parts.append(Part(f"{len(parts):02d}_closing", s["closing_line"],
                       {**common, "mode": "closing", "text": s["closing_line"], "kicker": KICKERS["closing"], "bgcap": bg(len(parts))}))
+    promise = promise_for(piece)
+    if promise:  # tela final falada: o motivo para seguir
+        parts.append(Part(f"{len(parts):02d}_follow", promise, {**common, "mode": "outro", "promise": promise, "lam_outro": lambda_svg(OUTRO_LAMBDA),
+                                                                 "handle": settings.handle}))
     return parts
+
+
+def promise_for(piece: dict) -> str:
+    from ..editorial.formats import GRADE
+
+    return next((s.promise for s in GRADE if s.key == piece.get("format")), "")
 
 
 def _finalize(p: Part, start: float, total: float) -> None:
@@ -349,7 +360,8 @@ def render_reel(piece: dict, out_dir: Path) -> dict:
         if abs(real - p.duration) > 0.03:  # legenda e fala precisam usar a mesma linha do tempo
             raise RuntimeError(f"{p.key}: áudio cortado tem {real:.3f} s, legendas esperam {p.duration:.3f} s")
         starts.append(t)
-        words += [Word(w.text, w.start + t, w.end + t) for w in p.words]
+        if p.card["mode"] != "outro":  # a frase final já está escrita na tela; legenda por cima poluiria
+            words += [Word(w.text, w.start + t, w.end + t) for w in p.words]
         t += p.duration + audio.GAP
     total = t + OUTRO_S
     for p, st in zip(parts, starts):
@@ -381,7 +393,9 @@ def render_reel(piece: dict, out_dir: Path) -> dict:
             cdp = page.context.new_cdp_session(page)
             for p, f0, f1 in zip(parts, bounds, bounds[1:]):
                 _frames(page, cdp, tpl.render(**ctx, **p.card), f1 - f0, enc.stdin)
-            _frames(page, cdp, tpl.render(**ctx, mode="outro", zone_top=ZONE_TOP, dur=OUTRO_S, lam_outro=lambda_svg(340)),
+            _frames(page, cdp, tpl.render(**ctx, mode="outro", zone_top=ZONE_TOP, dur=OUTRO_S,
+                                          lam_outro=lambda_svg(OUTRO_LAMBDA if promise_for(piece) else 340),
+                                          promise=promise_for(piece), handle=settings.handle, still=True),
                     bounds[-1] - bounds[-2], enc.stdin)
             cov = piece["script"]["cover"]
             render_html(page, tpl.render(**ctx, mode="cover", zone_top=ZONE_TOP, title=cov["title"], highlight=cov["highlight_word"],
