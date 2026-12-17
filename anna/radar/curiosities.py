@@ -75,7 +75,9 @@ def _prompt(recent: list[str]) -> str:
     used = "\n".join(f"- {t}" for t in recent) or "- (nenhum ainda)"
     return (f"Hoje é {hoje}. Ache {WANTED} temas, em ordem do mais forte para o mais fraco, com os três tipos representados e pelo "
             "menos 2 do tipo construiu (é o que o dono da página mais quer ver). "
-            "O melhor tema faz a pessoa pensar \"não sabia disso\" ou \"vou testar hoje\".\n\n"
+            "O melhor tema faz a pessoa pensar \"não sabia disso\" ou \"vou testar hoje\". Na nossa conta, o que mais rende "
+            "tem dinheiro, número ou feito improvável (\"dev solo faturou US$ 1,33 milhão com jogo feito por IA\", \"CPU feita "
+            "do zero roda Doom\"): prefira esses.\n\n"
             f"JÁ USADOS OU JÁ SUGERIDOS (não repita nem varie):\n{used}")
 
 

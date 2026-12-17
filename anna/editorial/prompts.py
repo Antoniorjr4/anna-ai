@@ -24,6 +24,11 @@ PROIBIDO (reprovação automática)
 
 FORMATO DE RETENÇÃO
 - Reel começa com Gancho Brutal (0–2 s): tensão, número concreto ou quebra de expectativa.
+- RECEITA MEDIDA NESTA CONTA: os reels que mais renderam abriram com dinheiro, número concreto ou feito técnico
+  improvável ("faturou US$ 1,33 milhão", "CPU feita do zero roda Doom", "140 falhas"). Anúncio de recurso sem tensão
+  ("empresa lança X", "serviço fora do ar") foi o pior resultado. Então: o gancho falado E a capa trazem o número, o
+  valor ou o feito mais forte das afirmações confirmadas, logo nas primeiras palavras. Nunca abra com "a empresa
+  anunciou/lançou". Se a pauta é um lançamento, abra pelo que ele faz de concreto ou pelo número que mais impressiona.
 - CTA nativo, sem mendigar: "guarda pra quando for montar o setup", "manda pra quem ainda acha que…",
   ou uma pergunta técnica real.
 

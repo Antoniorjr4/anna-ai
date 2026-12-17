@@ -248,3 +248,16 @@ def test_curiosities_fill_the_night_slot_and_never_mix_with_news(tmp_path, monke
     conn.execute("UPDATE events SET status='quarantined' WHERE id=?", (ids[0],))
     fallback = {a.spec.slot: a for a in plan(conn, "2026-12-14")}
     assert fallback["21:00"].spec.key == "reel_tendencia" and fallback["21:00"].off_grade                      # sem curiosidade aprovada: notícia, sinalizada na revisão
+
+
+def test_hook_strength_follows_what_worked_on_the_account():
+    from anna.editorial.planner import hook_strength
+
+    def fc(title, *claims):
+        return {"title_pt": title, "claims": [{"text": t, "status": "confirmed", "kind": "numero"} for t in claims]}
+
+    money = fc("Slotbound, feito por dev solo com código gerado por IA, fatura US$ 1,33 mi", "Receita de US$ 1.332.409")
+    feat = fc("Estudantes projetam CPU RISC-V do zero e rodam Doom a 20 FPS")
+    flat = fc("Meta fora do ar: Instagram e WhatsApp afetados")
+    launch = fc("Google lança Lyria 4 para gerar música")
+    assert hook_strength(money) > hook_strength(feat) > 0 > hook_strength(launch) and hook_strength(flat) < 0

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from dataclasses import dataclass, replace
 
@@ -25,6 +26,27 @@ def verified_events(conn: sqlite3.Connection, batch_date: str, track: str = "not
                         (batch_date, track)).fetchall()
 
 
+# Receita medida na conta (dez/2026): reels com dinheiro, número concreto ou feito técnico no gancho tiveram 300–375
+# visualizações ("faturou US$ 1,33 mi", "rodou Doom"); anúncio de recurso sem tensão ficou entre 3 e 9.
+MONEY = re.compile(r"(us\$|r\$|€|£|\$\s?\d|\bd[oó]lar|\breais\b|\bmilh(ão|ões|ao|oes)\b|\bbilh(ão|ões|ao|oes)\b|"
+                   r"\bmillion\b|\bbillion\b|fatur|receita|lucro|vend(eu|as)|revenue|sales)", re.I)
+FEAT = re.compile(r"(do zero|from scratch|sozinh|solo|em \d+ (horas|dias|minutos)|recorde|record|roda(r|ndo)? doom|"
+                  r"\bdoom\b|hack|falha|bug|vulnerab|apag|quebr|\d+\s?(%|x|vezes))", re.I)
+FLAT = re.compile(r"\b(lança|lançou|lancamento|lançamento|anuncia|anunciou|apresenta|disponível|chega a[o]?s?|ganha "
+                  r"(novo|nova|recurso)|libera|atualiza|fora do ar|instabilidade|adia)\b", re.I)
+
+
+def hook_strength(fc: dict) -> float:
+    """Quanto a pauta rende um gancho forte: dinheiro, números confirmados, feito técnico; anúncio morno perde pontos."""
+    confirmed = [c["text"] for c in fc.get("claims", []) if c.get("status") == "confirmed"]
+    text = " ".join([fc.get("title_pt", "")] + confirmed)
+    numeric = sum(1 for c in fc.get("claims", []) if c.get("status") == "confirmed" and c.get("kind") == "numero")
+    score = 10.0 * bool(MONEY.search(text)) + 8.0 * bool(FEAT.search(text)) + 2.0 * min(numeric, 4)
+    if FLAT.search(fc.get("title_pt", "")) and score < 10:
+        score -= 10.0   # lançamento/aviso sem número nem feito: o tipo que não segurou ninguém
+    return score
+
+
 def _fit(spec: SlotSpec, ev: sqlite3.Row) -> float:
     """Afinidade evento×slot: preferência de pilar + o formato pede números/comparação?"""
     fc = json.loads(ev["factcheck"])
@@ -40,6 +62,8 @@ def _fit(spec: SlotSpec, ev: sqlite3.Row) -> float:
         bonus += 8 if not fc.get("is_rumor") else -10
     if spec.key == "reel_tendencia":
         bonus += 4 * len(fc.get("confirmed_domains", [])) ** 0.5
+    if spec.kind == "reel":
+        bonus += hook_strength(fc)
     return ev["score"] + bonus - 3 * pillar_rank
 
 
@@ -55,7 +79,8 @@ def plan(conn: sqlite3.Connection, batch_date: str) -> list[Assignment]:
     result: dict[str, Assignment] = {}
     # Curiosidade/dica tem pautas próprias, já em ordem de força; sem nenhuma aprovada, o slot cai na disputa das notícias.
     for spec in (s for s in GRADE if s.track != "noticia"):
-        own = verified_events(conn, batch_date, spec.track)
+        own = sorted(verified_events(conn, batch_date, spec.track),
+                     key=lambda ev: ev["score"] + hook_strength(json.loads(ev["factcheck"] or "{}")), reverse=True)
         if own:
             result[spec.slot] = Assignment(spec, own[0]["id"], own[0]["pillar"], own[0]["score"])
     # A notícia do dia (12:00, sempre publicada) escolhe primeiro; depois, os slots mais restritos.
