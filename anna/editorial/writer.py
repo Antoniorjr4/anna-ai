@@ -54,6 +54,6 @@ def assemble_caption(c: dict, fc: dict, promise: str = "") -> str:
         parts.append(CRYPTO_DISCLAIMER)
     if promise:
         from ..config import settings
-        parts.append(promise.replace("aqui na ΛNNA", f"aqui no @{settings.handle}"))
+        parts.append(promise.replace("ΛNNA.ai", f"@{settings.handle}").replace("aqui na ΛNNA", f"aqui no @{settings.handle}"))
     parts.append(" ".join(c["hashtags"]))
     return "\n\n".join(p for p in parts if p)

@@ -157,5 +157,5 @@ class Instagram:
 
     def me(self) -> dict:
         if self.host == "graph.instagram.com":
-            return self._req("GET", "me", fields="user_id,username,account_type,media_count")
-        return self._req("GET", self.user_id, fields="id,username,media_count")
+            return self._req("GET", "me", fields="user_id,username,account_type,media_count,followers_count")
+        return self._req("GET", self.user_id, fields="id,username,media_count,followers_count")

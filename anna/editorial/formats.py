@@ -16,18 +16,19 @@ class SlotSpec:
     goal: str = ""
     brief: str = ""
     # Motivo para seguir: falado no fim do reel, escrito na tela final e na legenda. Quase todo mundo que vê os reels
-    # não segue a conta (98,8% em dez/2026); a frase diz o que a pessoa ganha seguindo, sem pedir "segue aí".
+    # não segue a conta (98,8% em dez/2026). Desde 20/12/2026 é pedido direto + o que a pessoa ganha (teste de 4 vídeos,
+    # medido em flow.cta_test_report); o slogan anterior era "Toda noite tem uma história assim aqui na ΛNNA."
     promise: str = ""
     track: str = "noticia"   # noticia = radar das últimas 48 h | curiosidade = busca própria (radar/curiosities.py)
 
 
 GRADE: tuple[SlotSpec, ...] = (
     SlotSpec("08:30", "reel_radar", "reel", "Reel 1 · Radar Quente", ("ia", "cripto", "hardware"), seconds=(30, 45),
-             goal="alcance e retenção", promise="Todo dia, a notícia de tecnologia que importa, com fonte, aqui na ΛNNA.",
+             goal="alcance e retenção", promise="Segue a ΛNNA.ai: todo dia um vídeo assim, IA explicada em 1 minuto.",
              brief="A notícia mais quente das últimas 24 h, explicada com clareza: o que aconteceu, o número que importa, "
                    "o impacto real para quem assiste."),
     SlotSpec("12:00", "reel_tendencia", "reel", "Reel · Notícia do dia", ("ia", "fronteira", "cripto", "hardware", "games"),
-             seconds=(45, 60), goal="COMENTÁRIOS e debate", promise="Todo dia, a notícia de tecnologia que importa, com fonte, aqui na ΛNNA.",
+             seconds=(45, 60), goal="COMENTÁRIOS e debate", promise="Segue a ΛNNA.ai: todo dia um vídeo assim, IA explicada em 1 minuto.",
              brief="Análise afiada: o que essa notícia revela sobre a direção da tecnologia. Termina com uma pergunta "
                    "técnica que divide opiniões de forma honesta."),
     SlotSpec("15:30", "carousel_deepdive", "carousel", "Post 1 · Carrossel Deep Dive", ("ia", "hardware", "games", "fronteira", "cripto"),
@@ -39,7 +40,7 @@ GRADE: tuple[SlotSpec, ...] = (
              brief="Um dado surpreendente, enorme na tela, com uma frase de contexto e a fonte. Infográfico limpo."),
     SlotSpec("21:00", "reel_curiosidade", "reel", "Reel · Curiosidade / Dica", ("ia", "hardware", "games", "fronteira", "cripto"),
              seconds=(35, 50), goal="SALVAMENTOS e compartilhamentos", track="curiosidade",
-             promise="Toda noite tem uma história assim aqui na ΛNNA.",
+             promise="Segue a ΛNNA.ai: toda noite um vídeo assim, IA explicada em 1 minuto.",
              brief="NÃO é notícia: não abra com 'anunciou' ou 'lançou' nem trate o tema como novidade do dia. Conte como "
                    "história ou ensine como dica.\n"
                    "- História de quem construiu algo: abra com o resultado impressionante; depois quem fez, com que "

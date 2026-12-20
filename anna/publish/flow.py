@@ -658,6 +658,7 @@ def publish_due(tg: Telegram, conn, ig: Instagram | None = None, r2: R2 | None =
         try:
             publish_one(conn, pub, ig, r2)
             fresh = conn.execute("SELECT * FROM publications WHERE id=?", (pub["id"],)).fetchone()
+            _cta_track(conn, pub)
             _notify(tg, f"🚀 Publicado: {hhmm(pub)} · {pub['title'][:80]}\n{fresh['permalink'] or ''}")
             out.append(pub["slot"])
         except Exception as exc:
@@ -741,6 +742,73 @@ def metrics_digest(conn, days: int = 1) -> str:
     return "\n".join(lines)
 
 
+# ------------------------------------------------------------------ teste do pedido de seguir (CTA)
+CTA_TEST_SIZE = 4
+CTA_MARK = "Segue a @"   # a legenda dos vídeos do teste termina com o pedido direto
+
+
+def _cta_state(conn) -> dict:
+    return json.loads(kv_get(conn, "cta_test", "{}") or "{}")
+
+
+def cta_test_start(conn, ig: Instagram | None = None) -> dict:
+    """Anota o ponto de partida: seguidores agora e os últimos 4 reels antes do teste (base de comparação)."""
+    st = _cta_state(conn)
+    if st:
+        return st
+    ig = ig or ig_client(conn)
+    base = [r["id"] for r in conn.execute("SELECT id FROM publications WHERE status='published' AND kind='reel' "
+                                           "ORDER BY published_at DESC LIMIT ?", (CTA_TEST_SIZE,))]
+    st = {"started_at": utcnow(), "followers0": int(ig.me().get("followers_count") or 0), "baseline": base, "ids": []}
+    kv_set(conn, "cta_test", json.dumps(st))
+    return st
+
+
+def _cta_track(conn, pub) -> None:
+    st = _cta_state(conn)
+    if st and not st.get("done") and pub["kind"] == "reel" and CTA_MARK in (pub["caption"] or "") \
+            and len(st["ids"]) < CTA_TEST_SIZE and pub["id"] not in st["ids"]:
+        st["ids"].append(pub["id"])
+        if len(st["ids"]) == CTA_TEST_SIZE:
+            st["published_at"] = utcnow()
+        kv_set(conn, "cta_test", json.dumps(st))
+
+
+def _views(conn, ids: list[int]) -> list[int]:
+    out = []
+    for pid in ids:
+        row = conn.execute("SELECT data FROM metrics WHERE publication_id=? AND label='24h'", (pid,)).fetchone()
+        if row:
+            out.append(int(json.loads(row["data"]).get("views") or 0))
+    return out
+
+
+def cta_test_report(tg: Telegram, conn, ig: Instagram | None = None) -> str | None:
+    """Quando os 4 vídeos do teste tiverem 24 h de métricas, manda o resultado no Telegram (uma vez)."""
+    st = _cta_state(conn)
+    if not st or st.get("done") or len(st.get("ids", [])) < CTA_TEST_SIZE or dry_run():
+        return None
+    test_views = _views(conn, st["ids"])
+    if len(test_views) < CTA_TEST_SIZE:
+        return None  # ainda faltam as métricas de +24 h
+    ig = ig or ig_client(conn)
+    now_f = int(ig.me().get("followers_count") or 0)
+    gained, views = now_f - st["followers0"], sum(test_views)
+    base_views = _views(conn, st.get("baseline", []))
+    days = max(1, (datetime.now(timezone.utc) - datetime.fromisoformat(st["started_at"])).days)
+    lines = ["🧪 Resultado do teste do pedido de seguir (4 vídeos com \"Segue a ΛNNA.ai…\")",
+             f"Seguidores: {st['followers0']} → {now_f} ({gained:+d} em {days} dia(s)).",
+             f"Visualizações dos 4 vídeos (24 h): {views}" + (f" · antes do teste, 4 vídeos tinham {sum(base_views)}" if base_views else "") + ".",
+             f"Conversão: {gained / views * 1000:.1f} seguidor(es) a cada 1.000 visualizações." if views else "Conversão: sem visualizações.",
+             "Referência antes do teste: +5 seguidores em 2 dias (17 → 19/12), sem pedido direto.",
+             "", "O pedido continua nos vídeos. Para voltar ao slogan, é só pedir no Claude."]
+    text = "\n".join(lines)
+    st.update(done=True, followers1=now_f, test_views=test_views, base_views=base_views)
+    kv_set(conn, "cta_test", json.dumps(st))
+    _notify(tg, text)
+    return text
+
+
 # ------------------------------------------------------------------ manutenção: token e R2
 def maintain(tg: Telegram, conn) -> None:
     ig = ig_client(conn)
@@ -797,7 +865,16 @@ def run_tick() -> dict:
             out["metrics"] = collect_metrics(conn)
         except Exception as exc:
             log.warning("métricas: %s", exc)
+        try:
+            cta_test_report(tg, conn)
+        except Exception as exc:
+            log.warning("teste do CTA: %s", exc)
         maintain(tg, conn)
+        if not dry_run() and not _cta_state(conn):
+            try:
+                cta_test_start(conn)
+            except Exception as exc:
+                log.warning("início do teste do CTA: %s", exc)
         if json.loads(kv_get(conn, "jobs", "[]") or "[]") and not (settings.root / "data" / "worker.lock").exists():
             spawn_worker()  # trabalho pendente de um worker que caiu
         conn.close()

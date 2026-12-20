@@ -344,3 +344,43 @@ def test_failed_extra_goes_back_to_the_shelf(env, monkeypatch):
     assert flow.run_worker() == 0
     assert connect(db_file).execute("SELECT status FROM publications WHERE id=?", (pid,)).fetchone()["status"] == "skipped_warmup"
     assert any("render quebrou" in t for t in tg.texts())
+
+
+def test_cta_test_tracks_four_videos_and_reports_once(env):
+    conn, pid, day = env
+
+    class IG:
+        def __init__(self, n):
+            self.n = n
+
+        def me(self):
+            return {"followers_count": self.n}
+
+    st = flow.cta_test_start(conn, IG(11))
+    assert st["followers0"] == 11 and flow.cta_test_start(conn, IG(99))["followers0"] == 11
+    ids = []
+    for i in range(5):
+        conn.execute("""INSERT INTO publications(batch_date, slot, format, kind, pillar, title, status, scheduled_at, media_dir,
+                        piece_file, caption, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                     (day, f"2{i}:00", "reel_curiosidade", "reel", "ia", "t", "published", "2026-12-20T21:00:00-03:00", "", "",
+                      "texto\n\nSegue a @anna.ai.tech: toda noite um vídeo assim", "x"))
+        ids.append(conn.execute("SELECT last_insert_rowid()").fetchone()[0])
+        flow._cta_track(conn, conn.execute("SELECT * FROM publications WHERE id=?", (ids[-1],)).fetchone())
+    assert flow._cta_state(conn)["ids"] == ids[:4]
+    tg = FakeTG()
+    assert flow.cta_test_report(tg, conn, IG(20)) is None            # sem métricas de 24 h ainda
+    for k, pid_ in enumerate(ids[:4]):
+        conn.execute("INSERT INTO metrics(publication_id, media_id, label, data, taken_at) VALUES (?,?,?,?,?)",
+                     (pid_, "m", "24h", json.dumps({"views": 250}), "x"))
+    text = flow.cta_test_report(tg, conn, IG(20))
+    assert "11 → 20 (+9" in text and "9.0 seguidor" in text
+    assert flow.cta_test_report(tg, conn, IG(30)) is None            # só uma vez
+
+
+def test_promise_goes_to_caption_with_handle():
+    from anna.editorial.writer import assemble_caption
+
+    cap = assemble_caption({"first_line": "a", "body": "b", "cta": "c", "hashtags": ["#x"]},
+                           {"confirmed_domains": ["a.com"], "checked_at": "hoje"},
+                           "Segue a ΛNNA.ai: toda noite um vídeo assim, IA explicada em 1 minuto.")
+    assert "Segue a @anna.ai.tech: toda noite" in cap and flow.CTA_MARK in cap

@@ -25,7 +25,7 @@ ENGINE = os.getenv("TTS_ENGINE", "edge")
 # dois-pontos), garante o português; as palavras dela saem da lista e audio.tighten corta o áudio correspondente.
 GUIDE = "Esta é a narração em português do Brasil, com as notícias de hoje, e a próxima informação é a seguinte:"
 # Escrita → como mandar para a voz. A legenda continua mostrando a escrita original.
-SPOKEN = {"ΛNNA": "Anna", "Geekbench": "Geek Bench", "Ryzen": "Raizen"}
+SPOKEN = {"ΛNNA.ai": "Anna ponto ai", "ΛNNA": "Anna", "Geekbench": "Geek Bench", "Ryzen": "Raizen"}
 PIPER_MODEL = os.getenv("PIPER_MODEL", "")  # caminho do .onnx pt_BR (ex.: pt_BR-faber-medium.onnx)
 
 
