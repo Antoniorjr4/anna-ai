@@ -9,7 +9,7 @@ from pathlib import Path
 
 from .config import settings
 from .db import connect, log_transition, utcnow
-from .editorial.formats import GRADE
+from .editorial.formats import GRADE, spec_for
 from .editorial.planner import plan
 from .editorial.writer import write_piece
 from .factcheck.verify import verify_event
@@ -87,7 +87,7 @@ def run_factcheck(batch_date: str, need: int = 7) -> dict:
             "by_event": {k: {"status": v.get("status"), "reason": v.get("reason")} for k, v in results.items()}}
 
 
-def run_curiosities(batch_date: str, need: int = 2) -> dict:
+def run_curiosities(batch_date: str, need: int = 6) -> dict:
     """Acha e checa pautas para o reel de curiosidade/dica. Uma falha aqui não derruba o lote: o slot usa uma notícia."""
     from .radar.curiosities import discover
 
@@ -114,7 +114,14 @@ def run_editorial(batch_date: str) -> list[dict]:
         ev = conn.execute("SELECT * FROM events WHERE id=?", (a.event_id,)).fetchone()
         fc = json.loads(ev["factcheck"])
         log.info("roteirizando %s (%s) — %s", a.spec.slot, a.spec.key, fc["title_pt"])
-        out = write_piece(a.spec, fc, a.event_id)
+        nxt = conn.execute("SELECT factcheck FROM events WHERE id=?", (a.next_event,)).fetchone() if a.next_event else None
+        next_title = json.loads(nxt["factcheck"])["title_pt"] if nxt else None
+        out = write_piece(a.spec, fc, a.event_id, next_title=next_title)
+        if a.spec.teaser:  # sem história reservada, amanhã escolhe do zero (nunca repete a de hoje)
+            if a.next_event:
+                conn.execute("UPDATE events SET status='reserved', updated_at=? WHERE id=?", (utcnow(), a.next_event))
+            conn.execute("INSERT INTO kv(key, value) VALUES ('next_story', ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                         (str(a.next_event or ""),))
         status = "scripted" if out["lint"]["passed"] else "lint_failed"
         now = utcnow()
         conn.execute(
@@ -149,7 +156,7 @@ def regenerate_slot(batch_date: str, slot: str, feedback: str | None = None, rep
     if not row:
         raise ValueError(f"sem peça para {batch_date} {slot}")
     # pelo formato: peças antigas podem estar num horário que hoje é de outro formato
-    spec = next((s for s in GRADE if s.key == row["format"]), None) or next(s for s in GRADE if s.slot == slot)
+    spec = spec_for(row["format"]) or next(s for s in GRADE if s.slot == slot)
     event_id, previous = row["event_id"], json.loads(row["script"] or "null")
     off_grade = False
     if replace:
@@ -168,7 +175,12 @@ def regenerate_slot(batch_date: str, slot: str, feedback: str | None = None, rep
         event_id, previous, feedback = best["id"], None, None
     ev = conn.execute("SELECT * FROM events WHERE id=?", (event_id,)).fetchone()
     fc = json.loads(ev["factcheck"])
-    out = write_piece(spec, fc, event_id, feedback=feedback, previous=previous)
+    next_title = None
+    if spec.teaser:  # refazer a história não muda a de amanhã, que já foi anunciada
+        kv = conn.execute("SELECT value FROM kv WHERE key='next_story'").fetchone()
+        nxt = conn.execute("SELECT factcheck FROM events WHERE id=?", (int(kv["value"]),)).fetchone() if kv and kv["value"] else None
+        next_title = json.loads(nxt["factcheck"])["title_pt"] if nxt else None
+    out = write_piece(spec, fc, event_id, feedback=feedback, previous=previous, next_title=next_title)
     status = "scripted" if out["lint"]["passed"] else "lint_failed"
     conn.execute("UPDATE pieces SET event_id=?, pillar=?, status=?, script=?, lint=?, attempts=?, updated_at=? WHERE id=?",
                  (event_id, ev["pillar"], status, json.dumps(out["script"], ensure_ascii=False),

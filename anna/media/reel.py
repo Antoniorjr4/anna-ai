@@ -295,9 +295,16 @@ def _parts(piece: dict, work: Path) -> list[Part]:
 
 
 def promise_for(piece: dict) -> str:
-    from ..editorial.formats import GRADE
+    """Frase final: com a história de amanhã já escolhida, anuncia ela; senão, o pedido de seguir do formato."""
+    from ..editorial.formats import spec_for
 
-    return next((s.promise for s in GRADE if s.key == piece.get("format")), "")
+    spec = spec_for(piece.get("format", ""))
+    teaser = (piece.get("script", {}).get("next_teaser") or "").strip()
+    if spec and spec.teaser and teaser:
+        from ..editorial.writer import clean_teaser
+
+        return f"Amanhã: {clean_teaser(teaser).rstrip('.')}. Segue a ΛNNA.ai pra não perder."
+    return spec.promise if spec else ""
 
 
 def _finalize(p: Part, start: float, total: float) -> None:

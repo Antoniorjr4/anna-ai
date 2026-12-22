@@ -12,7 +12,8 @@ VisualKind = Literal["typographic", "headline_card", "data_card", "chart_bars", 
 class Caption(BaseModel):
     first_line: str = Field(description="Primeira linha da legenda (≤ 125 caracteres): fato + palavra-chave de busca")
     body: str = Field(description="2 a 4 parágrafos curtos separados por linha em branco: contexto e por que importa")
-    cta: str = Field(description="CTA nativo: guardar, mandar para alguém específico ou pergunta técnica real")
+    cta: str = Field(description="Pergunta ESPECÍFICA para comentar, respondida com uma escolha ou uma palavra "
+                     "(\"Doom ou GoldenEye: qual você rodaria primeiro?\"); nunca \"o que você acha?\"")
     hashtags: list[str] = Field(description="3 a 5 hashtags de nicho, cada uma começando com #")
 
 
@@ -51,6 +52,8 @@ class ReelScript(BaseModel):
     claims_used: list[str] = Field(description="IDs das afirmações confirmadas usadas (ex.: ['C1','C3'])")
     caption: Caption
     cover: Cover
+    next_teaser: str = Field(default="", description="Só quando o pedido trouxer PRÓXIMA HISTÓRIA: 1 frase curta (até 14 palavras) "
+                                         "que dá vontade de ver a história de amanhã sem contar o final; senão string vazia")
 
 
 class TableData(BaseModel):

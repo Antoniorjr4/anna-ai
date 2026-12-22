@@ -19,7 +19,7 @@ from ..textutil import canonical_url, jaccard, registrable_domain, title_key, to
 log = logging.getLogger(__name__)
 TRACK = "curiosidade"
 SOURCE_KEY = "curiosidades"
-WANTED = 5
+WANTED = 8
 HISTORY_DAYS = 90
 # Não dão para conferir: exigem login, são vídeo ou bloqueiam leitura automática.
 UNREADABLE = {"x.com", "twitter.com", "youtube.com", "youtu.be", "instagram.com", "tiktok.com", "facebook.com",
@@ -73,8 +73,9 @@ def _recent(conn: sqlite3.Connection) -> list[sqlite3.Row]:
 def _prompt(recent: list[str]) -> str:
     hoje = datetime.now(timezone.utc).strftime("%d/%m/%Y")
     used = "\n".join(f"- {t}" for t in recent) or "- (nenhum ainda)"
-    return (f"Hoje é {hoje}. Ache {WANTED} temas, em ordem do mais forte para o mais fraco, com os três tipos representados e pelo "
-            "menos 2 do tipo construiu (é o que o dono da página mais quer ver). "
+    return (f"Hoje é {hoje}. Ache {WANTED} temas, em ordem do mais forte para o mais fraco, para 3 reels: pelo menos 3 do tipo dica "
+            "(o que a pessoa ganha hoje, com passo a passo) e pelo menos 4 de construiu ou curiosidade com game conhecido, "
+            "hardware ou feito absurdo e um número forte. "
             "O melhor tema faz a pessoa pensar \"não sabia disso\" ou \"vou testar hoje\". Na nossa conta, o que mais rende "
             "tem dinheiro, número ou feito improvável (\"dev solo faturou US$ 1,33 milhão com jogo feito por IA\", \"CPU feita "
             "do zero roda Doom\"): prefira esses.\n\n"
@@ -98,9 +99,9 @@ def _save(conn: sqlite3.Connection, batch_date: str, t: Topic, score: float) -> 
             (SOURCE_KEY, dom, t.pillar, s.url, canonical_url(s.url), s.title, now, now, title_key(s.title)))
         ids.append(conn.execute("SELECT id FROM items WHERE canonical_url=?", (canonical_url(s.url),)).fetchone()["id"])
     cur = conn.execute(
-        "INSERT INTO events(batch_date, title, pillar, score, item_ids, domains, status, created_at, updated_at, track) "
-        "VALUES (?,?,?,?,?,?, 'candidate', ?, ?, ?)",
-        (batch_date, t.title_pt, t.pillar, score, json.dumps(ids), json.dumps(sorted(best)), now, now, TRACK))
+        "INSERT INTO events(batch_date, title, pillar, score, item_ids, domains, status, created_at, updated_at, track, kind) "
+        "VALUES (?,?,?,?,?,?, 'candidate', ?, ?, ?, ?)",
+        (batch_date, t.title_pt, t.pillar, score, json.dumps(ids), json.dumps(sorted(best)), now, now, TRACK, t.kind))
     return cur.lastrowid
 
 

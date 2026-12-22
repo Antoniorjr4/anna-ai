@@ -16,13 +16,20 @@ MAX_REWRITES = 2
 CRYPTO_DISCLAIMER = "Conteúdo informativo. Não é recomendação de investimento."
 
 
-def write_piece(spec: SlotSpec, fc: dict, event_id: int, feedback: str | None = None, previous: dict | None = None) -> dict:
+def write_piece(spec: SlotSpec, fc: dict, event_id: int, feedback: str | None = None, previous: dict | None = None,
+                next_title: str | None = None) -> dict:
     """Escreve o roteiro. Com `feedback` (botão Ajustar no Telegram), reescreve o roteiro anterior seguindo o pedido
     do editor-chefe, sem afrouxar nenhuma regra de fato/fonte: o revisor automático continua valendo."""
     model = ReelScript if spec.kind == "reel" else CarouselScript
     lint = lint_reel if spec.kind == "reel" else lint_carousel
     history = []
     prompt = write_prompt(spec, fc)
+    if spec.teaser and next_title:
+        prompt += (f"\n\nPRÓXIMA HISTÓRIA (vai ao ar amanhã às 21:00, já checada): {next_title}\n"
+                   "Preencha next_teaser com UMA frase curta que dê vontade de ver essa história amanhã, sem contar o "
+                   "final e usando só o que está nesse título. Não use o teaser em nenhum outro campo.")
+    else:
+        prompt += "\n\nnext_teaser: deixe vazio."
     if feedback:
         if previous:
             prompt += "\n\nROTEIRO ANTERIOR:\n" + json.dumps(previous, ensure_ascii=False, indent=1)
@@ -41,19 +48,34 @@ def write_piece(spec: SlotSpec, fc: dict, event_id: int, feedback: str | None = 
         issues = lint(script, spec, fc)
         history.append(issues)
     data = script.model_dump()
-    data["caption"]["final_text"] = assemble_caption(data["caption"], fc, spec.promise)
+    if not spec.teaser or not next_title:
+        data["next_teaser"] = (previous or {}).get("next_teaser", "") if spec.teaser else ""
+    data["caption"]["final_text"] = assemble_caption(data["caption"], fc, spec.promise, data.get("next_teaser", ""))
     return {"script": data, "lint": {"passed": not issues, "issues": issues, "rounds": history}, "attempts": attempt + 1}
 
 
-def assemble_caption(c: dict, fc: dict, promise: str = "") -> str:
+def clean_teaser(t: str) -> str:
+    """O modelo às vezes repete o "Amanhã:" que o código já põe."""
+    import re
+
+    t = re.sub(r"^\s*amanh[ãa]\s*(às\s*21\s*h\s*)?[:,\-–]?\s*", "", t.strip(), flags=re.I)
+    return t[:1].upper() + t[1:]
+
+
+def assemble_caption(c: dict, fc: dict, promise: str = "", teaser: str = "") -> str:
     """Monta a legenda final com a linha de fontes e o aviso obrigatório do pilar cripto."""
     sources = " · ".join(fc["confirmed_domains"][:4])
-    parts = [c["first_line"].strip(), c["body"].strip(),
+    from ..config import settings
+
+    handle = f"@{settings.handle}"
+    head = c["first_line"].strip()
+    if promise:  # o pedido de seguir aparece logo abaixo da 1ª linha, antes do "mais"
+        head += "\n👉 " + promise.replace("ΛNNA.ai", handle).replace("aqui na ΛNNA", f"aqui no {handle}")
+    parts = [head, c["body"].strip(),
              f"Λ Fontes: {sources} (checado em {fc['checked_at']})", c["cta"].strip()]
     if fc.get("pillar") == "cripto":
         parts.append(CRYPTO_DISCLAIMER)
-    if promise:
-        from ..config import settings
-        parts.append(promise.replace("ΛNNA.ai", f"@{settings.handle}").replace("aqui na ΛNNA", f"aqui no @{settings.handle}"))
+    if teaser:
+        parts.append(f"Amanhã às 21h: {clean_teaser(teaser)}")
     parts.append(" ".join(c["hashtags"]))
     return "\n\n".join(p for p in parts if p)

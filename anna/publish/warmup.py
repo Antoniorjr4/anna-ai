@@ -9,8 +9,8 @@ from datetime import date
 from ..db import kv_get, kv_set
 
 # Ordem de prioridade dos slots quando o teto do dia é menor que 5:
-# Reel de notícia → reel de curiosidade/dica → carrossel deep dive → post viral → segundo reel de notícia.
-SLOT_PRIORITY = ("12:00", "21:00", "15:30", "18:30", "08:30")
+# História da noite → curiosidade com número → utilidade da manhã → carrossel deep dive → post viral.
+SLOT_PRIORITY = ("21:00", "12:00", "08:30", "15:30", "18:30")
 
 
 def start_date(conn) -> date:
@@ -25,7 +25,7 @@ def daily_cap(conn, day: date) -> int:
     if os.getenv("WARMUP", "on").strip().lower() == "off":
         return 5
     weeks = max(0, (day - start_date(conn)).days // 7)
-    return min(5, max(2, 1 + weeks))
+    return min(5, max(3, 1 + weeks))  # 3 reels/dia desde 22/12/2026, a pedido do dono
 
 
 def selected_slots(conn, day: date, available: list[str]) -> list[str]:

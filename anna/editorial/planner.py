@@ -6,7 +6,7 @@ import re
 import sqlite3
 from dataclasses import dataclass, replace
 
-from .formats import GRADE, SlotSpec
+from .formats import GRADE, NEWS_REEL, SlotSpec
 
 # Teto diário por pilar, coerente com os pesos (IA 45 % ≈ até 3 de 5; demais ≈ até 2 de 5).
 MAX_PER_PILLAR = {"ia": 3, "hardware": 2, "games": 2, "cripto": 2, "fronteira": 2}
@@ -19,6 +19,15 @@ class Assignment:
     pillar: str
     score: float
     off_grade: bool = False  # pilar fora da preferência do slot (fallback)
+    next_event: int | None = None  # história da noite seguinte, anunciada no fim desta
+
+
+def reserved_story(conn: sqlite3.Connection) -> sqlite3.Row | None:
+    """História anunciada no fim do reel de ontem (kv next_story), se ainda estiver reservada."""
+    row = conn.execute("SELECT value FROM kv WHERE key='next_story'").fetchone()
+    if not row or not row["value"]:
+        return None
+    return conn.execute("SELECT * FROM events WHERE id=? AND status='reserved'", (int(row["value"]),)).fetchone()
 
 
 def verified_events(conn: sqlite3.Connection, batch_date: str, track: str = "noticia") -> list[sqlite3.Row]:
@@ -77,14 +86,28 @@ def plan(conn: sqlite3.Connection, batch_date: str) -> list[Assignment]:
     used: set[int] = set()
     pillar_count: dict[str, int] = {}
     result: dict[str, Assignment] = {}
-    # Curiosidade/dica tem pautas próprias, já em ordem de força; sem nenhuma aprovada, o slot cai na disputa das notícias.
-    for spec in (s for s in GRADE if s.track != "noticia"):
-        own = sorted(verified_events(conn, batch_date, spec.track),
-                     key=lambda ev: ev["score"] + hook_strength(json.loads(ev["factcheck"] or "{}")), reverse=True)
-        if own:
-            result[spec.slot] = Assignment(spec, own[0]["id"], own[0]["pillar"], own[0]["score"])
-    # A notícia do dia (12:00, sempre publicada) escolhe primeiro; depois, os slots mais restritos.
-    news = next(s for s in GRADE if s.key == "reel_tendencia")
+    # Curiosidade/dica têm pautas próprias. A história da noite sai primeiro: se ontem já foi anunciada uma, é ela.
+    pool = sorted(verified_events(conn, batch_date, "curiosidade"),
+                  key=lambda ev: ev["score"] + hook_strength(json.loads(ev["factcheck"] or "{}")), reverse=True)
+    taken: set[int] = set()
+    reserved = reserved_story(conn)
+    for spec in sorted((s for s in GRADE if s.track != "noticia"), key=lambda s: (not s.teaser, s.slot)):
+        if spec.teaser and reserved is not None:
+            pick = reserved
+        else:
+            free = [ev for ev in pool if ev["id"] not in taken]
+            pick = next((ev for ev in free if ev["kind"] in spec.kinds), free[0] if free else None)
+        if pick is None:
+            continue
+        taken.add(pick["id"])
+        result[spec.slot] = Assignment(spec, pick["id"], pick["pillar"], pick["score"])
+    for a in result.values():  # reserva a história de amanhã para o fim de hoje prometer algo real
+        if a.spec.teaser:
+            free = [ev for ev in pool if ev["id"] not in taken]
+            nxt = next((ev for ev in free if ev["kind"] in a.spec.kinds), None)
+            a.next_event = nxt["id"] if nxt else None
+    # Slot de curiosidade sem tema checado vira reel de notícia (sinalizado na revisão).
+    news = NEWS_REEL
     borrowed = {s.slot for s in GRADE if s.track != "noticia" and s.slot not in result}  # vira reel de notícia hoje
     rest_specs = [replace(news, slot=s.slot) if s.slot in borrowed else s for s in GRADE if s.slot not in result]
     for spec in sorted(rest_specs, key=lambda s: (s.slot != news.slot, s.slot not in borrowed, len(s.pillars))):

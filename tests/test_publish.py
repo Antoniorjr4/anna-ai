@@ -193,9 +193,9 @@ def test_warmup_cap_grows_weekly(tmp_path, monkeypatch):
     monkeypatch.delenv("WARMUP", raising=False)
     conn = connect(tmp_path / "w.db")
     kv_set(conn, "warmup_start", "2026-12-07")
-    assert daily_cap(conn, date(2026, 12, 7)) == 2 and daily_cap(conn, date(2026, 12, 14)) == 2
+    assert daily_cap(conn, date(2026, 12, 7)) == 3 and daily_cap(conn, date(2026, 12, 14)) == 3
     assert daily_cap(conn, date(2027, 2, 1)) == 5
-    assert selected_slots(conn, date(2026, 12, 15), ["08:30", "12:00", "15:30", "18:30", "21:00"]) == ["12:00", "21:00"]
+    assert selected_slots(conn, date(2026, 12, 15), ["08:30", "12:00", "15:30", "18:30", "21:00"]) == ["08:30", "12:00", "21:00"]
 
 
 def test_pillar_bonus_needs_three_posts(tmp_path):

@@ -29,8 +29,11 @@ FORMATO DE RETENÇÃO
   ("empresa lança X", "serviço fora do ar") foi o pior resultado. Então: o gancho falado E a capa trazem o número, o
   valor ou o feito mais forte das afirmações confirmadas, logo nas primeiras palavras. Nunca abra com "a empresa
   anunciou/lançou". Se a pauta é um lançamento, abra pelo que ele faz de concreto ou pelo número que mais impressiona.
-- CTA nativo, sem mendigar: "guarda pra quando for montar o setup", "manda pra quem ainda acha que…",
-  ou uma pergunta técnica real.
+- Pergunta final ESPECÍFICA, que se responde com uma escolha ou uma palavra e puxa comentário
+  ("Doom ou GoldenEye: qual você rodaria primeiro?", "Você usaria no trabalho ou em casa?").
+  Nunca genérica ("o que você acha?", "comenta aí").
+- O CTA da legenda (campo cta) é SEMPRE essa pergunta específica; pedir para guardar ou mandar para alguém
+  pode vir junto, depois da pergunta, nunca no lugar dela.
 
 LEGENDA (SEO do Instagram)
 - Linha 1 ≤ 125 caracteres com o fato + palavra-chave que as pessoas buscam.

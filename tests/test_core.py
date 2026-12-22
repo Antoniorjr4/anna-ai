@@ -261,3 +261,40 @@ def test_hook_strength_follows_what_worked_on_the_account():
     flat = fc("Meta fora do ar: Instagram e WhatsApp afetados")
     launch = fc("Google lança Lyria 4 para gerar música")
     assert hook_strength(money) > hook_strength(feat) > 0 > hook_strength(launch) and hook_strength(flat) < 0
+
+
+def test_three_reels_and_tonight_announces_tomorrows_story(tmp_path):
+    import json
+
+    from anna.db import connect
+    from anna.editorial.planner import plan
+
+    conn = connect(tmp_path / "t.db")
+    fc = json.dumps({"claims": [], "confirmed_domains": ["a.com", "b.com"], "is_rumor": False, "title_pt": "x"})
+
+    def ev(day, title, kind, score, track="curiosidade"):
+        conn.execute("INSERT INTO events(batch_date,title,pillar,score,item_ids,domains,status,factcheck,created_at,updated_at,track,kind)"
+                     " VALUES (?,?,'games',?,'[]','[]','verified',?,'','',?,?)", (day, title, score, fc, track, kind))
+        return conn.execute("SELECT last_insert_rowid()").fetchone()[0]
+
+    dica = ev("2026-12-22", "dica", "dica", 60)
+    a, b, c = (ev("2026-12-22", t, "construiu", s) for t, s in (("a", 90), ("b", 80), ("c", 70)))
+    for i in range(3):
+        ev("2026-12-22", f"n{i}", "", 50, "noticia")
+    by = {x.spec.slot: x for x in plan(conn, "2026-12-22")}
+    assert by["08:30"].event_id == dica and by["08:30"].spec.key == "reel_dica"
+    assert by["21:00"].event_id == a and by["21:00"].next_event == c and by["12:00"].event_id == b
+    # o lote grava a reserva; no dia seguinte a história da noite é a anunciada, mesmo com tema novo mais forte
+    conn.execute("UPDATE events SET status='reserved' WHERE id=?", (c,))
+    conn.execute("INSERT INTO kv(key, value) VALUES ('next_story', ?)", (str(c),))
+    ev("2026-12-23", "forte", "construiu", 99)
+    assert {x.spec.slot: x for x in plan(conn, "2026-12-23")}["21:00"].event_id == c
+
+
+def test_caption_puts_follow_request_under_first_line_and_teaser():
+    from anna.editorial.writer import assemble_caption
+
+    cap = assemble_caption({"first_line": "Gancho", "body": "b", "cta": "Doom ou GoldenEye?", "hashtags": ["#x"]},
+                           {"confirmed_domains": ["a.com"], "checked_at": "hoje"},
+                           "Segue a ΛNNA.ai: toda noite um vídeo assim, IA explicada em 1 minuto.", "Amanhã: o PC que roda num relógio")
+    assert cap.startswith("Gancho\n👉 Segue a @anna.ai.tech: toda noite") and "Amanhã às 21h: O PC que roda num relógio" in cap
