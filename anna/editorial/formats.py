@@ -29,7 +29,7 @@ class SlotSpec:
 # Manhã = utilidade, meio-dia = curiosidade com número (o motor de alcance), noite = história com gancho de continuação.
 GRADE: tuple[SlotSpec, ...] = (
     SlotSpec("08:30", "reel_dica", "reel", "Reel · Utilidade do dia", ("ia", "hardware", "games", "fronteira", "cripto"),
-             seconds=(35, 50), goal="SALVAMENTOS e comentários", track="curiosidade", kinds=("dica",), style="mascote",
+             seconds=(35, 50), goal="SALVAMENTOS e comentários", track="curiosidade", kinds=("dica",),  # style="mascote" desligado: a Λ-bot ficou fraca (23/12)
              promise="Segue a ΛNNA.ai: todo dia um vídeo assim, IA explicada em 1 minuto.",
              brief="Utilidade: o que a pessoa ganha HOJE. NÃO é notícia.\n"
                    "- Abra, nas primeiras palavras, com o benefício concreto: tempo poupado, dinheiro, problema resolvido.\n"
