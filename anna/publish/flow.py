@@ -628,9 +628,9 @@ def facebook_caption(caption: str) -> str:
 
 
 def crosspost_facebook(conn, pub, ig: Instagram, video_url: str) -> str | None:
-    """O Facebook entrega 3 de cada 4 visualizações dos reels fortes (dez/2026): todo reel vai também para a Página.
+    """Desligado por padrão (o dono preferiu não ligar a Página; FB_CROSSPOST=on reativa). Quando ligado, todo reel vai também para a Página.
     Falha aqui nunca derruba a publicação no Instagram; sem permissão de Página, avisa uma vez só."""
-    if os.getenv("FB_CROSSPOST", "on").strip().lower() == "off":
+    if os.getenv("FB_CROSSPOST", "off").strip().lower() == "off":
         return None
     try:
         if not ig.facebook_page():
