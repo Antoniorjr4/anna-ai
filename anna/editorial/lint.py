@@ -164,8 +164,11 @@ def lint_reel(s: ReelScript, spec: SlotSpec, fc: dict) -> list[str]:
         if closing and closing in fold(b.narration):
             issues.append(f"beats[{i}].narration repete a closing_line (seria falada duas vezes): tire do trecho")
     kinds = {b.visual.kind for b in s.beats}
-    if not kinds & {"data_card", "chart_bars"}:
+    if not kinds & {"data_card", "chart_bars", "keys"}:
         issues.append("nenhum trecho com data_card ou chart_bars")
+    for i, b in enumerate(s.beats):
+        if b.visual.kind == "keys" and not 1 <= len(b.visual.data) <= 6:
+            issues.append(f"beats[{i}]: keys precisa de 1 a 6 teclas em visual.data")
     fields = _all_text_reel(s)
     issues += _check_banned(fields, spec_pillar(fc))
     issues += _check_numbers(fields, fc)

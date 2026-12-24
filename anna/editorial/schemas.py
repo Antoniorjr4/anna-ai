@@ -6,7 +6,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Pillar = Literal["ia", "hardware", "games", "cripto", "fronteira"]
-VisualKind = Literal["typographic", "headline_card", "data_card", "chart_bars", "quote_card", "source_capture", "broll"]
+VisualKind = Literal["typographic", "headline_card", "data_card", "chart_bars", "quote_card", "source_capture", "broll", "keys"]
 
 
 class Caption(BaseModel):
@@ -26,7 +26,8 @@ class Visual(BaseModel):
     kind: VisualKind
     description: str = Field(description="Instrução objetiva para o renderizador")
     query: str = Field(description="Para broll: termo de busca em inglês no Pexels/Pixabay; para os outros: string vazia")
-    data: list[str] = Field(description="Para data_card/chart_bars: linhas 'rótulo: valor unidade'; senão lista vazia")
+    data: list[str] = Field(description="Para data_card/chart_bars: linhas 'rótulo: valor unidade'; para keys: as "
+                            "teclas do atalho em ordem, uma por item (ex.: Win, Ctrl, Shift, B); senão lista vazia")
 
 
 class Beat(BaseModel):
@@ -34,6 +35,8 @@ class Beat(BaseModel):
     on_screen: str = Field(description="Texto curto na tela (≤ 6 palavras) ou string vazia")
     visual: Visual
     seconds: float = Field(description="Duração do trecho em segundos")
+    pose: str = Field(default="", description="Só no formato com a personagem ΛNNA: apontando | pensando | surpresa | "
+                                              "comemorando; senão string vazia")
 
 
 class Hook(BaseModel):

@@ -15,7 +15,7 @@ from pathlib import Path
 import httpx
 
 from ..config import find_tool, settings
-from . import audio
+from . import audio, character
 from .captions import build_ass
 from .carousel import PILLAR_TAGS
 from .fonts import caption_fonts_dir
@@ -255,12 +255,19 @@ def _parts(piece: dict, work: Path) -> list[Part]:
     parts = [Part("00_hook", s["hook"]["spoken"],
                   {**common, "mode": "hook", "text": s["hook"]["on_screen"], "highlight": s["cover"]["highlight_word"], "bgcap": bg(0)})]
     cap_used = 0
+    anna = anna_style(piece)
     for i, b in enumerate(s["beats"], 1):
         v = b["visual"]
         kind = v["kind"]
         card = {**common, "mode": "beat", "kind": kind, "headline": b["on_screen"], "highlight": _first_num(b["on_screen"]),
                 "text": b["narration"], "bgcap": bg(i), "data": v["data"]}
-        if kind == "data_card":
+        if kind == "keys":
+            keys = character.parse_keys(v["data"])
+            if anna and keys:
+                card.update(keys=keys, kb=character.keyboard(keys), bgcap="")
+            else:  # sem a personagem, o atalho vira um card tipográfico
+                card.update(kind="typographic", headline=" + ".join(keys) or b["on_screen"])
+        elif kind == "data_card":
             card.update(rows=_rows(v["data"]), card_title=b["on_screen"], headline="")
             if not card["rows"]:
                 card["kind"] = "typographic"
@@ -284,6 +291,8 @@ def _parts(piece: dict, work: Path) -> list[Part]:
         if card.get("bars"):
             card["hi"] = _hi([x["label"] for x in card["bars"]])
         card["kicker"] = KICKERS.get(card["kind"], "")
+        if anna:
+            card["pose"] = b.get("pose") if b.get("pose") in character.POSES else ""
         parts.append(Part(f"{i:02d}_beat", b["narration"], card))
     parts.append(Part(f"{len(parts):02d}_closing", s["closing_line"],
                       {**common, "mode": "closing", "text": s["closing_line"], "kicker": KICKERS["closing"], "bgcap": bg(len(parts))}))
@@ -293,7 +302,21 @@ def _parts(piece: dict, work: Path) -> list[Part]:
                                                                  "handle": settings.handle}))
     if bot_style(piece):
         bot_moves(parts)
+    if anna:
+        beats = [p for p in parts if p.card["mode"] == "beat"]
+        for k, p in enumerate(parts):
+            c = p.card
+            c.update(anna=True, lower_third="")
+            if not c.get("pose"):
+                c["pose"] = character.default_pose(c["mode"], c.get("kind", ""), k, bool(beats) and p is beats[-1])
     return parts
+
+
+def anna_style(piece: dict) -> bool:
+    from ..editorial.formats import spec_for
+
+    spec = spec_for(piece.get("format", ""))
+    return bool(spec and spec.style == "anna" and character.available())
 
 
 # Λ-bot: x (borda esquerda, px) por trecho; ela anda de um ponto ao outro e aponta o conteúdo acima.
@@ -339,7 +362,7 @@ def _finalize(p: Part, start: float, total: float) -> None:
     c.update(dur=round(dur, 3), prog0=round(start / total * 100, 2), prog1=round((start + dur) / total * 100, 2))
     visible = " ".join([c.get("headline", ""), c.get("text", "") if c["mode"] == "hook" else "",
                         " ".join(" ".join(r) for r in c.get("rows", [])), " ".join(x["shown"] for x in c.get("bars", []))])
-    if c.get("kind") not in ("data_card", "chart_bars", "source_capture") and c["mode"] != "closing":
+    if c.get("kind") not in ("data_card", "chart_bars", "source_capture", "keys") and c["mode"] != "closing":
         c["chips"] = _chips(words, dur, visible if c["mode"] != "hook" else c.get("text", ""))
     if c.get("rows"):
         n = len(c["rows"])
@@ -351,6 +374,18 @@ def _finalize(p: Part, start: float, total: float) -> None:
     if c.get("bars"):
         for k, b in enumerate(c["bars"]):
             b["t"] = round(min(_word_time(words, b["shown"], 0.3 + k * 0.6), dur - 1.0), 2)
+    if c.get("anna"):
+        if c.get("kind") == "keys" and c.get("keys"):
+            times = character.key_times(c["keys"], words, dur)
+            for row in c["kb"]:
+                for key in row:
+                    key["t"] = times[key["i"]] if key["i"] is not None else None
+            c["ktimes"] = times
+            c["anna_tl"] = {"keys": True, "dur": dur, "x": character.HOME_X, "times": times}
+            c["poses"] = character.poses_for(["andando", "apontando", "comemorando"])
+        else:
+            c["anna_tl"] = character.timeline(c["pose"], dur, enter=c["mode"] == "hook")
+            c["poses"] = character.poses_for([s["pose"] for s in c["anna_tl"]["segs"]])
     if c.get("capture"):
         shown_h = c["cap_h"] * CAP_VIEW_W / CAPTURE_VIEWPORT[0]
         view_h = 1050 - ZONE_TOP - 140
@@ -401,7 +436,12 @@ def render_reel(piece: dict, out_dir: Path) -> dict:
         _finalize(p, st, total)
 
     # 2) legendas, fontes e áudio
-    build_ass(words, work / "captions.ass")
+    pos_at = None
+    if anna_style(piece):
+        spans = [(st, st + p.duration + audio.GAP) for p, st in zip(parts, starts) if p.card.get("kind") == "keys"]
+        pos_at = lambda t: (character.CAPTION_POS_KEYS if any(a <= t < b for a, b in spans)  # noqa: E731
+                            else character.CAPTION_POS)
+    build_ass(words, work / "captions.ass", pos_at)
     fonts = work / "fonts"
     shutil.rmtree(fonts, ignore_errors=True)
     shutil.copytree(caption_fonts_dir(), fonts)
@@ -430,7 +470,9 @@ def render_reel(piece: dict, out_dir: Path) -> dict:
                                           lam_outro=lambda_svg(OUTRO_LAMBDA if promise_for(piece) else 340),
                                           promise=promise_for(piece), handle=settings.handle, still=True,
                                           **({"mascot": True, "mx0": BOT_HOME, "mx1": BOT_HOME, "mwt": 0, "msteps": 1,
-                                              "mpose": "wave"} if bot_style(piece) else {})),
+                                              "mpose": "wave"} if bot_style(piece) else {}),
+                                          **({"anna": True, "anna_tl": character.timeline("acenando", OUTRO_S, False),
+                                              "poses": character.poses_for(["acenando"])} if anna_style(piece) else {})),
                     bounds[-1] - bounds[-2], enc.stdin)
             cov = piece["script"]["cover"]
             render_html(page, tpl.render(**ctx, mode="cover", zone_top=ZONE_TOP, title=cov["title"], highlight=cov["highlight_word"],

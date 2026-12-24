@@ -54,7 +54,7 @@ def group_words(words: list[Word]) -> list[list[Word]]:
     return groups
 
 
-def build_ass(words: list[Word], dest: Path) -> Path:
+def build_ass(words: list[Word], dest: Path, pos_at=None) -> Path:
     """Gera um evento por palavra: o bloco inteiro na tela, com a palavra falada em destaque."""
     lines = [HEADER]
     groups = group_words(words)
@@ -69,7 +69,8 @@ def build_ass(words: list[Word], dest: Path) -> Path:
             for row in rows:
                 parts.append(" ".join(
                     (f"{{\\c{SIGNAL}}}{_esc(x.text)}{{\\c{PAPER}}}" if x is w else _esc(x.text)) for x in row))
-            text = f"{{\\pos({POS[0]},{POS[1]})}}" + "\\N".join(parts)
+            x, y = pos_at(group[0].start) if pos_at else POS  # o bloco inteiro fica no lugar de onde começou
+            text = f"{{\\pos({x},{y})}}" + "\\N".join(parts)
             lines.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Cap,,0,0,0,,{text}")
     dest.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return dest

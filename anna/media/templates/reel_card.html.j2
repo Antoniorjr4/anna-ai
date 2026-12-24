@@ -111,6 +111,27 @@ body{width:1080px;height:1920px;overflow:hidden}
 .bot.wave .armL{animation:botwaveL .5s ease-in-out .45s infinite both}
 .bot .mouth{transform-box:fill-box;transform-origin:center;animation:bottalk .22s ease-in-out infinite}
 .bot .eye{transform-box:fill-box;transform-origin:center;animation:botblink 3.1s linear infinite}
+/* ---------- ΛNNA (personagem): poses trocadas e caminhada montadas em JS (Web Animations, buscáveis por seek) ---------- */
+@keyframes breathe{from{transform:scaleY(1)}to{transform:scaleY(1.013)}}
+@keyframes keylit{from{background:#1d1d23;color:var(--muted);transform:none;box-shadow:none}
+  to{background:var(--signal);color:var(--obsidian);transform:translateY(8px);box-shadow:0 0 40px rgba(255,90,31,.85)}}
+.anna{position:absolute;left:0;top:0;width:0;height:0;z-index:6;will-change:transform}
+.anna .breath{position:absolute;left:0;bottom:0;transform-origin:50% 100%;animation:breathe 1.5s ease-in-out infinite alternate;
+  filter:drop-shadow(0 0 26px rgba(255,90,31,.28)) drop-shadow(0 0 60px rgba(59,91,204,.22))}
+.anna img{position:absolute;bottom:0;left:0;height:var(--ah);transform:translateX(-50%);opacity:0}
+.anna .shadow{position:absolute;left:-150px;width:300px;bottom:-22px;height:44px;border-radius:50%;background:radial-gradient(rgba(0,0,0,.55),transparent 70%)}
+.zone.keys{top:540px;height:200px}
+.combo{display:flex;align-items:center;gap:18px;flex-wrap:nowrap}
+.combo .cap{font:800 62px/1 var(--display);background:var(--paper);color:var(--obsidian);padding:26px 30px;border-radius:16px;
+  box-shadow:0 10px 0 #9c9a94;animation:pop .38s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
+.combo .plus{font:800 56px/1 var(--display);color:var(--signal);animation:pop .3s cubic-bezier(.2,.8,.2,1) both;animation-delay:var(--d,0s)}
+.kbwrap{position:absolute;left:24px;width:1032px;top:840px;height:780px;perspective:1400px;perspective-origin:50% 100%}
+.kb{position:absolute;left:0;right:0;bottom:0;transform:rotateX(30deg);transform-origin:50% 100%;background:#0b0b0e;border:3px solid #2a2a31;
+  border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:9px;box-shadow:0 40px 80px rgba(0,0,0,.6),0 0 0 2px rgba(59,91,204,.25)}
+.kr{display:flex;gap:8px}
+.key{flex:1;min-width:0;height:128px;border-radius:12px;background:#1d1d23;border-bottom:9px solid #0f0f13;color:var(--muted);
+  font:600 26px/128px var(--mono);text-align:center;white-space:nowrap;overflow:hidden}
+.key.tgt{animation:keylit .18s ease-out both;animation-delay:var(--d,0s)}
 .cover-title{position:absolute;left:90px;width:900px;top:400px;bottom:440px;display:flex;flex-direction:column;justify-content:flex-end;font:800 120px/124px var(--display);letter-spacing:-.03em}
 .cover-tag{font:600 30px/1 var(--mono);letter-spacing:.12em;color:var(--muted);margin-bottom:40px;text-transform:uppercase}
 </style></head>
@@ -152,8 +173,10 @@ body{width:1080px;height:1920px;overflow:hidden}
   {% else %}
     {% set show_head = kind not in ('typographic', 'quote_card', 'headline_card', 'broll') and headline %}
     {% if show_head %}<div class="headline words" data-fit="170" data-step=".06">{{ headline|hl(highlight) }}</div>{% endif %}
-    <div class="zone{{ '' if show_head else ' full' }}">
-    {% if kind == 'data_card' and rows %}
+    <div class="zone{{ '' if show_head else ' full' }}{{ ' keys' if kind == 'keys' }}">
+    {% if kind == 'keys' and keys %}
+      <div class="combo">{% for k in keys %}<div class="cap" style="--d:{{ ktimes[loop.index0] }}s">{{ k }}</div>{% if not loop.last %}<div class="plus" style="--d:{{ ktimes[loop.index0 + 1] - 0.08 }}s">+</div>{% endif %}{% endfor %}</div>
+    {% elif kind == 'data_card' and rows %}
       <div class="card in" style="--d:.15s"><div class="k">{{ card_title }}</div>
         {% for r in rows %}<div class="row in{{ ' hi' if loop.index0 == (hi or 0) }}" style="--d:{{ r[2] }}s"><span class="lb">{{ r[0] }}</span><span class="vl">{{ r[1] }}</span></div>{% endfor %}
       </div>
@@ -176,6 +199,13 @@ body{width:1080px;height:1920px;overflow:hidden}
   {% endif %}
   </div>
   {% if lower_third %}<div class="lt">{{ lower_third }}</div>{% endif %}
+{% endif %}
+{% if kind == 'keys' and kb %}
+  <div class="kbwrap"><div class="kb">{% for row in kb %}<div class="kr">{% for k in row %}<div class="key{{ ' tgt' if k.i is not none }}"{% if k.i is not none %} data-i="{{ k.i }}"{% endif %} style="flex:{{ k.w }};--d:{{ k.t or 0 }}s">{{ k.label }}</div>{% endfor %}</div>{% endfor %}</div></div>
+{% endif %}
+{% if anna and poses %}
+  <div class="anna" id="anna"><div class="shadow"></div><div class="breath">{% for name, uri in poses.items() %}<img data-pose="{{ name }}" src="{{ uri }}">{% endfor %}</div></div>
+  <script type="application/json" id="anna-tl">{{ anna_tl|tojson }}</script>
 {% endif %}
 {% if mascot %}
   <div class="floorglow"></div><div class="floorwrap"><div class="floor"><div class="tiles" style="--f0:{{ -mx0 * 0.6 }}px;--f1:{{ -mx1 * 0.6 }}px;--mwt:{{ [mwt, 0.01]|max }}s">
@@ -227,6 +257,51 @@ document.querySelectorAll('.words').forEach(el => {
   };
   [...el.childNodes].forEach(wrap);
 });
+// ΛNNA: monta a linha do tempo (caminhada até cada tecla na cena do teclado) e vira animações buscáveis
+(() => {
+  const A = document.getElementById('anna'); if (!A) return;
+  const tl = JSON.parse(document.getElementById('anna-tl').textContent);
+  const dur = Math.max(0.05, tl.dur), H = tl.keys ? 470 : tl.h;
+  A.style.setProperty('--ah', H + 'px');
+  let segs = tl.segs || [];
+  if (tl.keys) {
+    const keys = [...document.querySelectorAll('.key[data-i]')].sort((a, b) => a.dataset.i - b.dataset.i);
+    const kb = document.querySelector('.kb').getBoundingClientRect();
+    const spot = el => { const r = el.getBoundingClientRect(); const y = r.top + r.height * .55;
+      return [r.left + r.width / 2, y, .8 + .3 * (y - kb.top) / Math.max(1, kb.height)]; };
+    const first = keys.length ? spot(keys[0]) : [540, 1300, 1];
+    let [x, f, s] = [-260, first[1], first[2]], t = 0, flip = false;
+    segs = [];
+    tl.times.forEach((tk, i) => {
+      const el = keys[i] || keys[keys.length - 1]; if (!el) return;
+      const [x1, f1, s1] = spot(el), w = Math.max(.3, Math.min(.85, tk - t));
+      if (tk - w > t) segs.push({t0: t, t1: tk - w, pose: i ? 'apontando' : 'andando', x0: x, x1: x, f0: f, f1: f, s0: s, s1: s, flip, walk: !i});
+      flip = x1 < x;
+      segs.push({t0: Math.max(t, tk - w), t1: tk, pose: 'andando', x0: x, x1, f0: f, f1, s0: s, s1, flip, walk: true});
+      [x, f, s, t] = [x1, f1, s1, tk];
+    });
+    segs.push({t0: t, t1: dur, pose: 'comemorando', x0: x, x1: x, f0: f, f1: f, s0: s, s1: s, flip, walk: false});
+  }
+  const off = v => Math.min(1, Math.max(0, v / dur));
+  const tr = (x, f, s, flip) => `translate(${x}px, ${f}px) scale(${(flip ? -1 : 1) * (s || 1)}, ${s || 1})`;
+  const frames = [];
+  segs.forEach(g => {
+    frames.push({offset: off(g.t0), transform: tr(g.x0, g.f0, g.s0, g.flip)});
+    if (g.walk) for (let u = g.t0 + .16, k = 1; u < g.t1 - .05; u += .16, k++) {
+      const p = (u - g.t0) / (g.t1 - g.t0), sc = (g.s0 || 1) + ((g.s1 || 1) - (g.s0 || 1)) * p;
+      frames.push({offset: off(u), transform: tr(g.x0 + (g.x1 - g.x0) * p, g.f0 + (g.f1 - g.f0) * p - (k % 2 ? 14 : 0), sc, g.flip)});
+    }
+    frames.push({offset: off(g.t1), transform: tr(g.x1, g.f1, g.s1, g.flip)});
+  });
+  frames.sort((a, b) => a.offset - b.offset);
+  if (frames.length) A.animate(frames, {duration: dur * 1000, fill: 'both'});
+  A.querySelectorAll('img').forEach(img => {
+    const fr = [];
+    segs.forEach(g => { const o = g.pose === img.dataset.pose ? 1 : 0;
+      fr.push({offset: off(g.t0), opacity: o}, {offset: off(g.t1), opacity: o}); });
+    if (fr.length) img.animate(fr, {duration: dur * 1000, fill: 'both'});
+  });
+})();
 window.seek = t => document.getAnimations().forEach(a => { a.currentTime = t * 1000; });
 const imgs = [...document.images];
 Promise.all(imgs.map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; }))).then(() => {

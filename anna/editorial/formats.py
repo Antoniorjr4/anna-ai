@@ -22,21 +22,27 @@ class SlotSpec:
     track: str = "noticia"   # noticia = radar das últimas 48 h | curiosidade = busca própria (radar/curiosities.py)
     kinds: tuple[str, ...] = ()  # trilha curiosidade: tipos de tema preferidos (dica | construiu | curiosidade)
     teaser: bool = False     # termina anunciando a história da noite seguinte (já escolhida e checada)
-    style: str = ""          # "mascote": a Λ-bot anda pelo cenário e aponta o conteúdo (media/reel.py)
+    style: str = ""          # "anna": a personagem ΛNNA atua no vídeo (media/character.py)
 
 
 # Grade desde 22/12/2026 (plano pedido pelo dono): 3 reels fora do "lançamento puro", que rendia 3 a 9 visualizações.
 # Manhã = utilidade, meio-dia = curiosidade com número (o motor de alcance), noite = história com gancho de continuação.
 GRADE: tuple[SlotSpec, ...] = (
     SlotSpec("08:30", "reel_dica", "reel", "Reel · Utilidade do dia", ("ia", "hardware", "games", "fronteira", "cripto"),
-             seconds=(35, 50), goal="SALVAMENTOS e comentários", track="curiosidade", kinds=("dica",),  # style="mascote" desligado: a Λ-bot ficou fraca (23/12)
+             seconds=(35, 50), goal="SALVAMENTOS e comentários", track="curiosidade", kinds=("dica",), style="anna",
              promise="Segue a ΛNNA.ai: todo dia um vídeo assim, IA explicada em 1 minuto.",
              brief="Utilidade: o que a pessoa ganha HOJE. NÃO é notícia.\n"
                    "- Abra, nas primeiras palavras, com o benefício concreto: tempo poupado, dinheiro, problema resolvido.\n"
                    "- Depois o passo a passo, um passo por trecho, com os nomes exatos de menu, atalho ou comando que "
                    "estão nas afirmações confirmadas.\n"
                    "- Se houver prazo ou condição (até quando vale, em qual versão ou plano), diga.\n"
-                   "- Diga quando NÃO vale a pena."),
+                   "- Diga quando NÃO vale a pena.\n"
+                   "- A personagem ΛNNA atua no vídeo (sem falar: a narração conta). Escolha a pose de cada trecho: "
+                   "apontando (mostra um dado ou passo), surpresa (número ou efeito inesperado), pensando (limite, "
+                   "cuidado, quando não vale) e comemorando (o resultado, no último trecho).\n"
+                   "- Se a dica tem atalho de teclado, UM trecho usa visual.kind='keys' com as teclas em visual.data, "
+                   "uma por item e na ordem (Win, Ctrl, Shift, B), e a narração desse trecho diz as teclas: a ΛNNA "
+                   "anda por um teclado gigante acendendo cada uma."),
     SlotSpec("12:00", "reel_curiosidade", "reel", "Reel · Curiosidade com número", ("games", "hardware", "ia", "fronteira", "cripto"),
              seconds=(35, 50), goal="ALCANCE e compartilhamentos", track="curiosidade", kinds=("construiu", "curiosidade"),
              promise="Segue a ΛNNA.ai: todo dia um vídeo assim, IA explicada em 1 minuto.",
