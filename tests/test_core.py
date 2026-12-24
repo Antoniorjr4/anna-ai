@@ -88,7 +88,7 @@ def _reel(**over):
         "hook": {"spoken": "32 GB de memória numa placa de consumo.", "on_screen": "32 GB numa placa"},
         "beats": [beat] * 6, "closing_line": "Você rodaria modelos locais com essa memória?", "target_seconds": 40,
         "lower_third": "FONTE: a.com · b.com", "claims_used": ["C1"],
-        "caption": {"first_line": "Placa com 32 GB de VRAM", "body": "Contexto.", "cta": "Guarda pra comparar depois.",
+        "caption": {"first_line": "Placa com 32 GB de VRAM", "body": "Contexto.", "cta": "Você trocaria de placa, sim ou não?",
                     "hashtags": ["#gpu", "#ialocal", "#hardware"]},
         "cover": {"title": "32 GB de VRAM", "highlight_word": "VRAM"},
     }
@@ -111,7 +111,7 @@ def test_lint_carousel_rules():
     data = {"format": "carousel", "title_internal": "x", "claims_used": ["C1"], "source_footer": "FONTE: a.com · b.com",
             "slides": [{"type": "cover", "title": "32 GB de VRAM", "highlight_word": "VRAM", "body": "",
                         "big_number": "32 GB", "quote_author": ""}],
-            "caption": {"first_line": "x", "body": "y", "cta": "z", "hashtags": ["#a", "#b", "#c"]},
+            "caption": {"first_line": "x", "body": "y", "cta": "Sim ou não?", "hashtags": ["#a", "#b", "#c"]},
             "cover": {"title": "32 GB de VRAM", "highlight_word": "VRAM"}}
     assert lint_carousel(CarouselScript.model_validate(data), spec, FC) == []
     data["slides"][0]["big_number"] = "32 GB GDDR7"
@@ -297,4 +297,4 @@ def test_caption_puts_follow_request_under_first_line_and_teaser():
     cap = assemble_caption({"first_line": "Gancho", "body": "b", "cta": "Doom ou GoldenEye?", "hashtags": ["#x"]},
                            {"confirmed_domains": ["a.com"], "checked_at": "hoje"},
                            "Segue a ΛNNA.ai: toda noite um vídeo assim, IA explicada em 1 minuto.", "Amanhã: o PC que roda num relógio")
-    assert cap.startswith("Gancho\n👉 Segue a @anna.ai.tech: toda noite") and "Amanhã às 21h: O PC que roda num relógio" in cap
+    assert cap.startswith("👉 Segue a @anna.ai.tech: toda noite") and "minuto.\nGancho" in cap and "Amanhã às 21h: O PC que roda num relógio" in cap

@@ -12,8 +12,8 @@ VisualKind = Literal["typographic", "headline_card", "data_card", "chart_bars", 
 class Caption(BaseModel):
     first_line: str = Field(description="Primeira linha da legenda (≤ 125 caracteres): fato + palavra-chave de busca")
     body: str = Field(description="2 a 4 parágrafos curtos separados por linha em branco: contexto e por que importa")
-    cta: str = Field(description="Pergunta ESPECÍFICA para comentar, respondida com uma escolha ou uma palavra "
-                     "(\"Doom ou GoldenEye: qual você rodaria primeiro?\"); nunca \"o que você acha?\"")
+    cta: str = Field(description="Pergunta que se responde SEM PENSAR: sim ou não, ou escolha entre duas opções "
+                     "(\"Você esperaria horas, sim ou não?\", \"Doom ou GoldenEye?\"). Nunca pede opinião técnica")
     hashtags: list[str] = Field(description="3 a 5 hashtags de nicho, cada uma começando com #")
 
 

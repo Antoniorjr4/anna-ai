@@ -291,7 +291,33 @@ def _parts(piece: dict, work: Path) -> list[Part]:
     if promise:  # tela final falada: o motivo para seguir
         parts.append(Part(f"{len(parts):02d}_follow", promise, {**common, "mode": "outro", "promise": promise, "lam_outro": lambda_svg(OUTRO_LAMBDA),
                                                                  "handle": settings.handle}))
+    if bot_style(piece):
+        bot_moves(parts)
     return parts
+
+
+# Λ-bot: x (borda esquerda, px) por trecho; ela anda de um ponto ao outro e aponta o conteúdo acima.
+BOT_HOME = 390
+BOT_STOPS = (60, 620, 250, 700, 120, 470)
+
+
+def bot_moves(parts: list[Part]) -> None:
+    """Posições da mascote em cada trecho: cai no gancho, anda e aponta nos trechos, acena no fim."""
+    x = BOT_HOME
+    for k, p in enumerate(parts):
+        mode = p.card["mode"]
+        x1 = BOT_HOME if mode in ("hook", "closing", "outro") else BOT_STOPS[(k - 1) % len(BOT_STOPS)]
+        wt = 0.0 if mode == "hook" else round(min(1.1, abs(x1 - x) / 650 + 0.35), 2) if x1 != x else 0.0
+        p.card.update(mascot=True, lower_third="", mx0=x, mx1=x1, mwt=wt, msteps=max(1, round(wt / 0.36)),
+                      mflip=x1 < x, mpose={"hook": "drop", "closing": "wave", "outro": "wave"}.get(mode, "point"))
+        x = x1
+
+
+def bot_style(piece: dict) -> bool:
+    from ..editorial.formats import spec_for
+
+    spec = spec_for(piece.get("format", ""))
+    return bool(spec and spec.style == "mascote")
 
 
 def promise_for(piece: dict) -> str:
@@ -402,7 +428,9 @@ def render_reel(piece: dict, out_dir: Path) -> dict:
                 _frames(page, cdp, tpl.render(**ctx, **p.card), f1 - f0, enc.stdin)
             _frames(page, cdp, tpl.render(**ctx, mode="outro", zone_top=ZONE_TOP, dur=OUTRO_S,
                                           lam_outro=lambda_svg(OUTRO_LAMBDA if promise_for(piece) else 340),
-                                          promise=promise_for(piece), handle=settings.handle, still=True),
+                                          promise=promise_for(piece), handle=settings.handle, still=True,
+                                          **({"mascot": True, "mx0": BOT_HOME, "mx1": BOT_HOME, "mwt": 0, "msteps": 1,
+                                              "mpose": "wave"} if bot_style(piece) else {})),
                     bounds[-1] - bounds[-2], enc.stdin)
             cov = piece["script"]["cover"]
             render_html(page, tpl.render(**ctx, mode="cover", zone_top=ZONE_TOP, title=cov["title"], highlight=cov["highlight_word"],

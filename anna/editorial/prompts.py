@@ -29,9 +29,9 @@ FORMATO DE RETENÇÃO
   ("empresa lança X", "serviço fora do ar") foi o pior resultado. Então: o gancho falado E a capa trazem o número, o
   valor ou o feito mais forte das afirmações confirmadas, logo nas primeiras palavras. Nunca abra com "a empresa
   anunciou/lançou". Se a pauta é um lançamento, abra pelo que ele faz de concreto ou pelo número que mais impressiona.
-- Pergunta final ESPECÍFICA, que se responde com uma escolha ou uma palavra e puxa comentário
-  ("Doom ou GoldenEye: qual você rodaria primeiro?", "Você usaria no trabalho ou em casa?").
-  Nunca genérica ("o que você acha?", "comenta aí").
+- Pergunta final que a pessoa responde SEM PENSAR, num toque: SIM OU NÃO, ou ESCOLHA ENTRE DUAS opções
+  ("Você esperaria horas, sim ou não?", "Doom ou GoldenEye: qual você rodaria primeiro?").
+  Nunca pede opinião técnica nem argumento ("deixa seu argumento técnico", "o que você acha?", "comenta aí").
 - O CTA da legenda (campo cta) é SEMPRE essa pergunta específica; pedir para guardar ou mandar para alguém
   pode vir junto, depois da pergunta, nunca no lugar dela.
 

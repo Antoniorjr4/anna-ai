@@ -91,9 +91,26 @@ def _check_banned(fields: list[tuple[str, str]], pillar: str) -> list[str]:
     return issues
 
 
+OPEN_QUESTION = re.compile(r"\b(o que (voce|vc) acha|qual (e|seria) (a )?sua opiniao|argumento|por que\b|como voce|comenta)")
+
+
+def question_problem(cta: str) -> str | None:
+    """A pergunta precisa ser respondida num toque: sim ou não, ou uma escolha entre duas opções."""
+    f = fold(cta)
+    if "?" not in cta:
+        return "caption.cta precisa terminar numa pergunta (sim ou não, ou escolha entre duas opções)"
+    q = f[:f.rindex("?")].rsplit(".", 1)[-1]
+    if OPEN_QUESTION.search(q) or not re.search(r"\b(sim|nao)\b|\bou\b", q):
+        return ("caption.cta: a pergunta exige pensar. Use sim ou não (\"Você esperaria horas, sim ou não?\") ou duas "
+                "opções (\"Doom ou GoldenEye?\")")
+    return None
+
+
 def _check_caption(s: ReelScript | CarouselScript) -> list[str]:
     c = s.caption
     issues = []
+    if (q := question_problem(c.cta)):
+        issues.append(q)
     if len(c.first_line) > 125:
         issues.append(f"caption.first_line tem {len(c.first_line)} caracteres (máx. 125)")
     if not 3 <= len(c.hashtags) <= 5:

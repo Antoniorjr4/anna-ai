@@ -76,6 +76,41 @@ body{width:1080px;height:1920px;overflow:hidden}
 .outro .handle{font:600 36px/1 var(--mono);color:var(--signal);letter-spacing:.04em}
 .outro.still polygon,.outro.still .in{animation:none!important;opacity:1}
 .outro polygon:nth-child(4),.outro polygon:nth-child(5){animation-delay:.44s}
+/* ---------- Λ-bot (mascote): anda pelo chão, aponta o conteúdo, fala e acena ---------- */
+@keyframes botwalk{from{transform:translateX(var(--dx))}to{transform:none}}
+@keyframes botstep{0%,100%{transform:rotate(24deg)}50%{transform:rotate(-24deg)}}
+@keyframes botstep2{0%,100%{transform:rotate(-24deg)}50%{transform:rotate(24deg)}}
+@keyframes bothop{0%,100%{transform:none}50%{transform:translateY(-10px)}}
+@keyframes botbob{0%,100%{transform:none}50%{transform:translateY(-6px)}}
+@keyframes botpoint{from{transform:rotate(0)}to{transform:rotate(-150deg)}}
+@keyframes botwave{0%,100%{transform:rotate(-150deg)}50%{transform:rotate(-110deg)}}
+@keyframes botwaveL{0%,100%{transform:rotate(150deg)}50%{transform:rotate(110deg)}}
+@keyframes bottalk{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1.3)}}
+@keyframes botblink{0%,92%,100%{transform:none}96%{transform:scaleY(.1)}}
+@keyframes botdrop{0%{transform:translateY(-1500px)}55%{transform:translateY(0)}72%{transform:translateY(-60px)}86%,100%{transform:none}}
+@keyframes floorpan{from{transform:translateX(var(--f0))}to{transform:translateX(var(--f1))}}
+.floorwrap{position:absolute;left:-300px;right:-300px;top:1610px;height:700px;perspective:800px;perspective-origin:50% 0;pointer-events:none}
+.floor{position:absolute;inset:0;transform:rotateX(52deg);transform-origin:top center;overflow:hidden;
+  mask-image:linear-gradient(180deg,#000 0%,#000 55%,transparent 100%)}
+.tiles{position:absolute;top:0;left:-600px;width:2900px;height:100%;background-color:#16161B;
+  background-image:linear-gradient(rgba(236,235,231,.14) 3px,transparent 3px),linear-gradient(90deg,rgba(236,235,231,.14) 3px,transparent 3px);
+  background-size:80px 80px;animation:floorpan var(--mwt) cubic-bezier(.45,0,.55,1) both}
+.tiles i{position:absolute;width:77px;height:77px;border-radius:6px}
+.bot{position:absolute;top:1352px;width:300px;height:330px;animation:botwalk var(--mwt) cubic-bezier(.45,0,.55,1) both;z-index:5}
+.bot.drop{animation:botdrop .75s cubic-bezier(.3,.7,.4,1) both}
+.bot svg{overflow:visible}
+.bot .flip{transform:scaleX(-1);transform-origin:100px 0}
+.floorglow{position:absolute;left:0;right:0;top:1560px;height:120px;background:radial-gradient(ellipse at 50% 100%,rgba(59,91,204,.25),transparent 70%)}
+.bot .body{animation:bothop .36s ease-in-out var(--msteps) both,botbob 1.4s ease-in-out var(--mwt) infinite}
+.bot .legL{transform-box:fill-box;transform-origin:top center;animation:botstep .36s ease-in-out var(--msteps) both}
+.bot .legR{transform-box:fill-box;transform-origin:top center;animation:botstep2 .36s ease-in-out var(--msteps) both}
+.bot .armR{transform-box:view-box;transform-origin:143px 149px}
+.bot .armL{transform-box:view-box;transform-origin:57px 149px}
+.bot.point .armR{animation:botpoint .35s cubic-bezier(.2,.8,.2,1) var(--mwt) both}
+.bot.wave .armR{animation:botwave .5s ease-in-out .2s infinite both}
+.bot.wave .armL{animation:botwaveL .5s ease-in-out .45s infinite both}
+.bot .mouth{transform-box:fill-box;transform-origin:center;animation:bottalk .22s ease-in-out infinite}
+.bot .eye{transform-box:fill-box;transform-origin:center;animation:botblink 3.1s linear infinite}
 .cover-title{position:absolute;left:90px;width:900px;top:400px;bottom:440px;display:flex;flex-direction:column;justify-content:flex-end;font:800 120px/124px var(--display);letter-spacing:-.03em}
 .cover-tag{font:600 30px/1 var(--mono);letter-spacing:.12em;color:var(--muted);margin-bottom:40px;text-transform:uppercase}
 </style></head>
@@ -141,6 +176,29 @@ body{width:1080px;height:1920px;overflow:hidden}
   {% endif %}
   </div>
   {% if lower_third %}<div class="lt">{{ lower_third }}</div>{% endif %}
+{% endif %}
+{% if mascot %}
+  <div class="floorglow"></div><div class="floorwrap"><div class="floor"><div class="tiles" style="--f0:{{ -mx0 * 0.6 }}px;--f1:{{ -mx1 * 0.6 }}px;--mwt:{{ [mwt, 0.01]|max }}s">
+    {% for k in range(70) %}{% set c = ['var(--signal)', 'var(--cobalt)', 'rgba(236,235,231,.85)', 'var(--cobalt)'][k % 4] %}
+    <i style="left:{{ (k * 7 % 36) * 80 + 2 }}px;top:{{ (k * 11 % 8) * 80 + 2 }}px;background:{{ c }};opacity:{{ [0.55, 0.8, 0.35, 0.65][k * 3 % 4] }}"></i>{% endfor %}
+  </div></div></div>
+  <div class="bot {{ mpose }}" style="left:{{ mx1 }}px;--dx:{{ mx0 - mx1 }}px;--mwt:{{ [mwt, 0.01]|max }}s;--msteps:{{ msteps if mwt else 0 }}">
+    <svg width="300" height="330" viewBox="0 0 200 220"><ellipse cx="100" cy="214" rx="52" ry="8" fill="#000" opacity=".45"/>
+    <g class="{{ 'flip' if mflip }}"><g class="body">
+      <rect class="legL" x="76" y="174" width="16" height="38" rx="8" fill="#ECEBE7"/>
+      <rect class="legR" x="108" y="174" width="16" height="38" rx="8" fill="#ECEBE7"/>
+      <rect x="64" y="134" width="72" height="46" rx="14" fill="#ECEBE7"/>
+      <polygon points="100,144 92,168 97,168 100,158 103,168 108,168" style="fill:var(--signal)"/>
+      <line x1="100" y1="40" x2="100" y2="14" stroke="#ECEBE7" stroke-width="6" stroke-linecap="round"/>
+      <polygon points="100,2 90,22 95,22 100,12 105,22 110,22" style="fill:var(--signal)"/>
+      <rect x="36" y="36" width="128" height="104" rx="30" fill="#ECEBE7"/>
+      <rect x="52" y="52" width="96" height="66" rx="16" fill="#0E0E10"/>
+      <circle class="eye" cx="80" cy="80" r="9" style="fill:var(--signal)"/>
+      <circle class="eye" cx="120" cy="80" r="9" style="fill:var(--signal)"/>
+      <rect class="mouth" x="86" y="98" width="28" height="9" rx="4.5" style="fill:var(--signal)"/>
+      <rect class="armL" x="50" y="142" width="14" height="50" rx="7" fill="#ECEBE7" stroke="#0E0E10" stroke-width="3"/>
+      <rect class="armR" x="136" y="142" width="14" height="50" rx="7" fill="#ECEBE7" stroke="#0E0E10" stroke-width="3"/>
+    </g></g></svg></div>
 {% endif %}
 </div>
 <script>

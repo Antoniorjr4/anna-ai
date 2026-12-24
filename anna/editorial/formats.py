@@ -22,13 +22,15 @@ class SlotSpec:
     track: str = "noticia"   # noticia = radar das últimas 48 h | curiosidade = busca própria (radar/curiosities.py)
     kinds: tuple[str, ...] = ()  # trilha curiosidade: tipos de tema preferidos (dica | construiu | curiosidade)
     teaser: bool = False     # termina anunciando a história da noite seguinte (já escolhida e checada)
+    style: str = ""          # "mascote": a Λ-bot anda pelo cenário e aponta o conteúdo (media/reel.py)
 
 
 # Grade desde 22/12/2026 (plano pedido pelo dono): 3 reels fora do "lançamento puro", que rendia 3 a 9 visualizações.
 # Manhã = utilidade, meio-dia = curiosidade com número (o motor de alcance), noite = história com gancho de continuação.
 GRADE: tuple[SlotSpec, ...] = (
     SlotSpec("08:30", "reel_dica", "reel", "Reel · Utilidade do dia", ("ia", "hardware", "games", "fronteira", "cripto"),
-             seconds=(35, 50), goal="SALVAMENTOS e comentários", track="curiosidade", kinds=("dica",), promise="Segue a ΛNNA.ai: todo dia um vídeo assim, IA explicada em 1 minuto.",
+             seconds=(35, 50), goal="SALVAMENTOS e comentários", track="curiosidade", kinds=("dica",), style="mascote",
+             promise="Segue a ΛNNA.ai: todo dia um vídeo assim, IA explicada em 1 minuto.",
              brief="Utilidade: o que a pessoa ganha HOJE. NÃO é notícia.\n"
                    "- Abra, nas primeiras palavras, com o benefício concreto: tempo poupado, dinheiro, problema resolvido.\n"
                    "- Depois o passo a passo, um passo por trecho, com os nomes exatos de menu, atalho ou comando que "

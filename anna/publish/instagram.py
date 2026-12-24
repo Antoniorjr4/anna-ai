@@ -51,14 +51,15 @@ class Instagram:
     def base(self) -> str:
         return f"https://{self.host}/{self.version}"
 
-    def _req(self, method: str, path: str, **params) -> dict:
+    def _req(self, method: str, path: str, _token: str | None = None, _headers: dict | None = None, **params) -> dict:
         params = {k: v for k, v in params.items() if v is not None}
-        params["access_token"] = self.token
+        if _headers is None:
+            params["access_token"] = _token or self.token
         url = path if path.startswith("http") else f"{self.base}/{path.lstrip('/')}"
         for attempt in range(4):
             try:
                 r = self.client.request(method, url, params=params if method == "GET" else None,
-                                        data=params if method != "GET" else None)
+                                        data=params if method != "GET" else None, headers=_headers)
             except httpx.TransportError as exc:
                 if attempt == 3:
                     raise GraphError(f"rede: {exc}", transient=True) from exc
@@ -111,6 +112,43 @@ class Instagram:
 
     def publish(self, container_id: str) -> str:
         return self._req("POST", f"{self.user_id}/media_publish", creation_id=container_id)["id"]
+
+    # ------------------------------------------------------------ Facebook (Página ligada à conta)
+    def facebook_page(self) -> dict | None:
+        """A Página do Facebook ligada a esta conta do Instagram, com o token dela. None se o token não tiver as
+        permissões de Página (pages_show_list, pages_manage_posts, pages_read_engagement)."""
+        if self.host != "graph.facebook.com":
+            return None
+        if not hasattr(self, "_fb_page"):
+            try:
+                pages = self._req("GET", "me/accounts", fields="id,name,access_token,instagram_business_account").get("data", [])
+            except GraphError:
+                pages = []
+            self._fb_page = next((p for p in pages if (p.get("instagram_business_account") or {}).get("id") == self.user_id),
+                                 pages[0] if len(pages) == 1 else None)
+        return self._fb_page if self._fb_page and self._fb_page.get("access_token") else None
+
+    def facebook_reel(self, video_url: str, description: str, timeout_s: float = 600) -> str:
+        """Publica o mesmo vídeo como Reel da Página: start → upload por URL → espera o upload → finish."""
+        page = self.facebook_page()
+        if not page:
+            raise GraphError("sem permissão de Página do Facebook no token")
+        tok = page["access_token"]
+        vid = self._req("POST", f"{page['id']}/video_reels", _token=tok, upload_phase="start")["video_id"]
+        self._req("POST", f"https://rupload.facebook.com/video-upload/{self.version}/{vid}",
+                  _headers={"Authorization": f"OAuth {tok}", "file_url": video_url})
+        waited = 0.0
+        while waited < timeout_s:
+            st = (self._req("GET", vid, _token=tok, fields="status").get("status") or {}).get("uploading_phase") or {}
+            if st.get("status") == "complete":
+                break
+            if st.get("status") == "error":
+                raise GraphError(f"Facebook recusou o vídeo: {st}")
+            self.sleep(10)
+            waited += 10
+        self._req("POST", f"{page['id']}/video_reels", _token=tok, upload_phase="finish", video_id=vid,
+                  video_state="PUBLISHED", description=description)
+        return vid
 
     def permalink(self, media_id: str) -> str:
         return self._req("GET", media_id, fields="permalink").get("permalink", "")

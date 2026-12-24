@@ -384,3 +384,35 @@ def test_promise_goes_to_caption_with_handle():
                            {"confirmed_domains": ["a.com"], "checked_at": "hoje"},
                            "Segue a ΛNNA.ai: toda noite um vídeo assim, IA explicada em 1 minuto.")
     assert "Segue a @anna.ai.tech: toda noite" in cap and flow.CTA_MARK in cap
+
+
+def test_facebook_reel_upload_flow_and_caption():
+    import httpx
+
+    from anna.publish.instagram import Instagram
+
+    calls = []
+
+    def handler(req: httpx.Request):
+        body = req.content.decode()
+        calls.append((req.method, req.url.host, req.url.path, body, req.headers.get("file_url")))
+        if req.url.path.endswith("/me/accounts"):
+            return httpx.Response(200, json={"data": [{"id": "P1", "access_token": "PT",
+                                                       "instagram_business_account": {"id": "IG1"}}]})
+        if "upload_phase=start" in body:
+            return httpx.Response(200, json={"video_id": "V1"})
+        if req.url.host == "rupload.facebook.com":
+            return httpx.Response(200, json={"success": True})
+        if req.url.path.endswith("/V1"):
+            return httpx.Response(200, json={"status": {"uploading_phase": {"status": "complete"}}})
+        return httpx.Response(200, json={"success": True})
+
+    ig = Instagram(token="EAAx", user_id="IG1", transport=httpx.MockTransport(handler), sleep=lambda s: None)
+    assert ig.facebook_reel("https://m/v.mp4", "legenda") == "V1"
+    assert calls[2][1] == "rupload.facebook.com" and calls[2][4] == "https://m/v.mp4"
+    assert "upload_phase=finish" in calls[-1][3] and "video_state=PUBLISHED" in calls[-1][3] and "access_token=PT" in calls[-1][3]
+    assert flow.facebook_caption("👉 Segue a @anna.ai.tech: todo dia") == "👉 Segue a ΛNNA.ai: todo dia"
+
+    none = Instagram(token="EAAx", user_id="IG1", sleep=lambda s: None,
+                     transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"data": []})))
+    assert none.facebook_page() is None

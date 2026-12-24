@@ -615,7 +615,38 @@ def publish_one(conn, pub, ig: Instagram, r2: R2) -> None:
     except GraphError:
         pass
     set_status(conn, pub["id"], "published", published_at=utcnow(), media_id=media_id, permalink=link, error=None)
-    release_media(conn, pub["id"], r2)  # o Instagram já copiou a mídia; nada fica no R2
+    if pub["kind"] == "reel":
+        crosspost_facebook(conn, pub, ig, urls[0])
+    release_media(conn, pub["id"], r2)  # o Instagram e o Facebook já copiaram a mídia; nada fica no R2
+
+
+def facebook_caption(caption: str) -> str:
+    """No Facebook o @ do Instagram não vira link: o pedido de seguir aponta para a Página."""
+    from ..config import settings
+
+    return caption.replace(f"Segue a @{settings.handle}", "Segue a ΛNNA.ai").replace(f"@{settings.handle}", "ΛNNA.ai")
+
+
+def crosspost_facebook(conn, pub, ig: Instagram, video_url: str) -> str | None:
+    """O Facebook entrega 3 de cada 4 visualizações dos reels fortes (dez/2026): todo reel vai também para a Página.
+    Falha aqui nunca derruba a publicação no Instagram; sem permissão de Página, avisa uma vez só."""
+    if os.getenv("FB_CROSSPOST", "on").strip().lower() == "off":
+        return None
+    try:
+        if not ig.facebook_page():
+            if kv_get(conn, "fb_warned") != "1":
+                kv_set(conn, "fb_warned", "1")
+                _notify(Telegram(), "⚠️ O reel saiu só no Instagram: o acesso da Meta ainda não tem permissão da Página do "
+                                    "Facebook. Peça ao Claude o passo a passo para liberar.")
+            return None
+        vid = ig.facebook_reel(video_url, facebook_caption(pub["caption"]))
+        conn.execute("UPDATE publications SET fb_video_id=? WHERE id=?", (vid, pub["id"]))
+        conn.commit()
+        return vid
+    except Exception as exc:
+        log.warning("Facebook: %s", exc)
+        _notify(Telegram(), f"⚠️ O reel saiu no Instagram, mas não no Facebook: {str(exc)[:200]}")
+        return None
 
 
 def publish_due(tg: Telegram, conn, ig: Instagram | None = None, r2: R2 | None = None, sleep=time.sleep) -> list[str]:

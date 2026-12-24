@@ -69,8 +69,8 @@ def assemble_caption(c: dict, fc: dict, promise: str = "", teaser: str = "") -> 
 
     handle = f"@{settings.handle}"
     head = c["first_line"].strip()
-    if promise:  # o pedido de seguir aparece logo abaixo da 1ª linha, antes do "mais"
-        head += "\n👉 " + promise.replace("ΛNNA.ai", handle).replace("aqui na ΛNNA", f"aqui no {handle}")
+    if promise:  # 1ª linha: o pedido de seguir; 2ª: o gancho com número (as duas aparecem antes do "mais")
+        head = "👉 " + promise.replace("ΛNNA.ai", handle).replace("aqui na ΛNNA", f"aqui no {handle}") + "\n" + head
     parts = [head, c["body"].strip(),
              f"Λ Fontes: {sources} (checado em {fc['checked_at']})", c["cta"].strip()]
     if fc.get("pillar") == "cripto":
